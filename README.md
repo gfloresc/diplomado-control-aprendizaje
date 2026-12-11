@@ -1,8 +1,8 @@
 # Diplomado en Control y Aprendizaje
 
-**TecNM campus Chihuahua · Texas A&M International University (TAMIU)**
+**Dr. Gerardo Flores · Dr. Abraham E. Rodríguez Mata**
 
-Dr. Gerardo Flores (RAPTOR Lab, TAMIU) · Dr. Abraham E. Rodríguez Mata (TecNM Chihuahua)
+TecNM campus Chihuahua · Texas A&M International University (TAMIU)
 
 <p align="center">
   <img src="media/go2_mujoco.gif" width="620" alt="Unitree Go2 caminando en MuJoCo con una política aprendida por refuerzo">
