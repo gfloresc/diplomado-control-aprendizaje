@@ -1,0 +1,19 @@
+# LaTeX
+latex/*.aux
+latex/*.log
+latex/*.nav
+latex/*.out
+latex/*.snm
+latex/*.toc
+latex/*.vrb
+latex/*.build
+latex/sesion*.pdf
+# Python
+__pycache__/
+*.pyc
+.ipynb_checkpoints/
+# Salidas de los laboratorios
+*.npy
+codigo/*.png
+codigo/*.gif
+.DS_Store
