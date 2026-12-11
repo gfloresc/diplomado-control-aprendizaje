@@ -17,3 +17,6 @@ __pycache__/
 codigo/*.png
 codigo/*.gif
 .DS_Store
+# Clones para go2_mujoco.py
+codigo/go2-push/
+codigo/unitree_mujoco/
