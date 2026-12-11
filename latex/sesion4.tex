@@ -71,7 +71,7 @@
 	Cada corrida imprime cuándo llega arriba y si se queda, y guarda en \texttt{<nombre>.png} la curva de
 	aprendizaje, el ángulo y el par.
 
-	\incode{[ENV] \dots{} [ENERGY]}{los recuadros grises dicen qué escenario correr y qué líneas mirar.}
+	\incode{[ENTORNO] \dots{} [ENERGIA]}{los recuadros grises dicen qué escenario correr y qué líneas mirar.}
 \end{frame}
 
 %=====================================================================
@@ -155,7 +155,7 @@
 	\]
 	Es cero solo arriba, quieto y sin gastar par; en cualquier otro lado es negativa.
 
-	\incode{[ENV], [REWARD]}{las funciones \texttt{step(x, u)} y \texttt{reward(x, u)}.}
+	\incode{[ENTORNO], [RECOMPENSA]}{las funciones \texttt{paso(x, u)} y \texttt{recompensa(x, u)}.}
 
 	\vspace{1mm}
 	\begin{miniex}{Recompensa contra función de Lyapunov}
@@ -215,7 +215,7 @@
 	En total \(31\times31\times3=2883\) números. Al principio todos valen cero. El agente los va
 	corrigiendo con lo que experimenta.
 
-	\incode{[STATE]}{la función \texttt{celda(x)} convierte un estado en la caja \((i,j)\).}
+	\incode{[ESTADO]}{la función \texttt{celda(x)} convierte un estado en la caja \((i,j)\).}
 
 	\vspace{1mm}
 	\textbf{El costo de la tabla.} El controlador queda definido por cajas: dentro de una caja aplica siempre
@@ -242,7 +242,7 @@
 		      arriba se va propagando, paso a paso, hacia los estados de abajo.
 	\end{itemize}
 
-	\incode{[QLEARN]}{la línea \texttt{Q[i, j, a] += ALPHA*(...)} dentro de \texttt{entrenar()}.}
+	\incode{[QLEARNING]}{la línea \texttt{Q[i, j, a] += ALPHA*(...)} dentro de \texttt{entrenar()}.}
 \end{frame}
 
 %---------------------------------------------------------------------
@@ -299,7 +299,7 @@
 		\item cada episodio dura \SI{5}{s} (250 decisiones).
 	\end{itemize}
 
-	\incode{[EXPLORE]}{las primeras líneas del ciclo de \texttt{entrenar()}.}
+	\incode{[EXPLORAR]}{las primeras líneas del ciclo de \texttt{entrenar()}.}
 
 	\column{0.50\textwidth}
 \begin{lstlisting}[style=py,basicstyle=\ttfamily\tiny]
@@ -311,8 +311,8 @@ for ep in range(EPISODIOS):
             a = al_azar()        # explorar
         else:
             a = argmax(Q[s])     # aprovechar
-        r = reward(x, u[a])
-        x = step(x, u[a])        # el entorno avanza
+        r = recompensa(x, u[a])
+        x = paso(x, u[a])        # el entorno avanza
         Q[s, a] += ALPHA*(r + GAMMA*max(Q[s2]) - Q[s, a])
         s = s2
 \end{lstlisting}
@@ -349,7 +349,7 @@ for ep in range(EPISODIOS):
 	puede empeorar de un episodio a otro.
 	\end{columns}
 
-	\incode{[QLEARN]}{corre \texttt{'aprender'}; la curva queda en \texttt{aprender.png}.}
+	\incode{[QLEARNING]}{corre \texttt{'aprender'}; la curva queda en \texttt{aprender.png}.}
 \end{frame}
 
 %=====================================================================
@@ -369,7 +369,7 @@ for ep in range(EPISODIOS):
 		      controlador de la Sesión 3 deja el error en cero con un par suave.
 	\end{itemize}
 
-	\incode{[ENERGY]}{corre \texttt{'energia'} para la curva punteada.}
+	\incode{[ENERGIA]}{corre \texttt{'energia'} para la curva punteada.}
 \end{frame}
 
 %=====================================================================

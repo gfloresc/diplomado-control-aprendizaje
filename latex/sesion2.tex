@@ -67,14 +67,14 @@
 	Arriba del archivo hay una lista \texttt{ESCENARIOS}, una entrada por cada ejemplo de las láminas,
 	y una sola línea que cambiar,
 	\[
-	\texttt{ESCENARIO = 'swing\_up'}\quad\longrightarrow\quad\texttt{ESCENARIO = 'hold\_side'}.
+	\texttt{ESCENARIO = 'subida'}\quad\longrightarrow\quad\texttt{ESCENARIO = 'sostener\_lado'}.
 	\]
 
 	\vspace{1mm}
 	La animación muestra el péndulo real (sólido) y el deseado (punteado), y grafica el ángulo,
 	el error y el par contra el tiempo.
 
-	\incode{[PATH] \dots{} [MODEL]}{los recuadros grises de las láminas dicen qué escenario correr y
+	\incode{[CAMINO] \dots{} [MODELO]}{los recuadros grises de las láminas dicen qué escenario correr y
 	qué líneas mirar. Busca la marca en el archivo.}
 \end{frame}
 
@@ -126,8 +126,8 @@
 	La regulación es seguimiento con \(\dot\pend_d=\ddot\pend_d=0\): planteamos siempre el
 	seguimiento, y la regulación sale como caso particular.
 
-	\incode{[PATH]}{\texttt{path(t)} regresa \(\pend_d,\dot\pend_d,\ddot\pend_d\). Corre
-	\texttt{'hold\_top'} (regulación) y \texttt{'sine'} (seguimiento).}
+	\incode{[CAMINO]}{\texttt{camino(t)} regresa \(\pend_d,\dot\pend_d,\ddot\pend_d\). Corre
+	\texttt{'sostener\_arriba'} (regulación) y \texttt{'seno'} (seguimiento).}
 \end{frame}
 
 %=====================================================================
@@ -177,7 +177,7 @@
 	\(e\), y luego elegir \(u\) para que esa ecuación lleve \(e\) a cero. La planta está dada; la ecuación
 	del error es \emph{nuestra} para darle forma.
 
-	\incode{[ERR]}{dos líneas de \texttt{controller()}: \texttt{e = th - thd} y
+	\incode{[ERROR]}{dos líneas de \texttt{control()}: \texttt{e = th - thd} y
 	\texttt{e\_dot = om - thd\_dot}.}
 \end{frame}
 
@@ -238,8 +238,8 @@
 	\textbf{Pista.} \(e\equiv0\) implica también \(\dot e=\ddot e=0\). Alrededor de arriba,
 	\(\sin(\pi+x)=-\sin x\).
 
-	\incode{[PATH]}{corre \texttt{'swing\_slow'} (\(\omega=2\)), \texttt{'swing\_natural'},
-	\texttt{'swing\_fast10'} (\(\omega=10\)) y \texttt{'swing\_top'}. Empiezan sobre el camino, así que
+	\incode{[CAMINO]}{corre \texttt{'vaiven\_lento'} (\(\omega=2\)), \texttt{'vaiven\_natural'},
+	\texttt{'vaiven\_rapido'} (\(\omega=10\)) y \texttt{'vaiven\_arriba'}. Empiezan sobre el camino, así que
 	el par máximo que imprimen es el par del propio camino.}
 \end{frame}
 
@@ -312,7 +312,7 @@
 	pero piden más par para el mismo error. Hoy usamos \(k_p=16\), \(k_d=8\).
 
 	\vspace{1mm}
-	\incode{[CT]}{la última línea de \texttt{controller()}; \texttt{v} es el corchete
+	\incode{[PC]}{la última línea de \texttt{control()}; \texttt{v} es el corchete
 	\(\ddot\pend_d-k_d\dot e-k_p e\).}
 \end{frame}
 
@@ -407,8 +407,8 @@
 	u_{\text{PD}}=m\ell^2\big(\ddot\pend_d-k_d\dot e-k_p e\big).
 	\]
 
-	\incode{[PATH]}{la rama \texttt{'swing'} de \texttt{path()}. Corre \texttt{'swing\_up'},
-	luego \texttt{'swing\_up\_pd'} y \texttt{'swing\_up\_pd\_high'}.}
+	\incode{[CAMINO]}{la rama \texttt{'subida'} de \texttt{camino()}. Corre \texttt{'subida'},
+	luego \texttt{'subida\_pd'} y \texttt{'subida\_pd\_alto'}.}
 \end{frame}
 
 %---------------------------------------------------------------------
@@ -449,8 +449,8 @@
 		\item ¿Qué propiedad debe tener un camino para que se pueda seguir? ¿La tiene el medio coseno?
 	\end{enumerate}
 
-	\incode{[PATH]}{la rama \texttt{'ramp'} de \texttt{path()}. Corre \texttt{'ramp\_up'} y compara su
-	error con el de \texttt{'swing\_up'}.}
+	\incode{[CAMINO]}{la rama \texttt{'rampa'} de \texttt{camino()}. Corre \texttt{'rampa'} y compara su
+	error con el de \texttt{'subida'}.}
 \end{frame}
 
 %---------------------------------------------------------------------
@@ -492,7 +492,7 @@
 	\(mg\ell\sin\pend=u_{\max}\): \(\pend=\arcsin(1.2/1.4715)\). Con el motor pegado a su límite, el
 	controlador ya no importa; solo importa el límite.
 
-	\incode{[CT]}{corre \texttt{'swing\_limited'}; compara con \texttt{'swing\_fast'}
+	\incode{[PC]}{corre \texttt{'subida\_limitada'}; compara con \texttt{'subida\_rapida'}
 	(\(T=\SI{1}{s}\), límite \SI{3}{N.m}), que sí funciona y llega a \SI{1.78}{N.m}.}
 \end{frame}
 
@@ -547,8 +547,8 @@
 	\]
 	(\(e_{ss}\) aparece en ambos lados; para un error pequeño, \(\sin(e_{ss}+\pend_d)\approx\sin\pend_d\).)
 
-	\incode{[MODEL]}{\texttt{M\_MODEL} es \(\hat m\), que usa \texttt{controller()};
-	\texttt{M\_REAL} es \(m\), que usa \texttt{plant()}. Corre \texttt{'heavy'}.}
+	\incode{[MODELO]}{\texttt{M\_MODELO} es \(\hat m\), que usa \texttt{control()};
+	\texttt{M\_REAL} es \(m\), que usa \texttt{planta()}. Corre \texttt{'pesado'}.}
 \end{frame}
 
 %---------------------------------------------------------------------
@@ -575,8 +575,8 @@
 
 		\includegraphics[width=\linewidth]{fig5_heavy.pdf}
 
-		\incode{[MODEL]}{corre \texttt{'heavy'}, \texttt{'heavy\_high\_k'} y
-		\texttt{'heavy\_integral'}.}
+		\incode{[MODELO]}{corre \texttt{'pesado'}, \texttt{'pesado\_k\_alto'} y
+		\texttt{'pesado\_integral'}.}
 	\end{columns}
 \end{frame}
 
@@ -594,9 +594,9 @@
 		      imposible cuando la carga cambia (un robot que levanta objetos distintos).
 		\item \textbf{Una retroalimentación más rígida.} Subir \(k_p\): \(k_p=64\) bajó el error de 0.38 a
 		      \SI{0.10}{rad}, pero el par tocó el límite de \SI{3}{N.m} en el camino
-		      (\texttt{'heavy\_high\_k'}), y ganancias altas amplifican el ruido del sensor.
+		      (\texttt{'pesado\_k\_alto'}), y ganancias altas amplifican el ruido del sensor.
 		\item \textbf{Acción integral.} Agregar \(-k_i z\) al corchete, con \(z=\int e\,dt\): el error se va
-		      a cero (curva verde, \texttt{'heavy\_integral'}).
+		      a cero (curva verde, \texttt{'pesado\_integral'}).
 	\end{enumerate}
 
 	\vspace{1mm}
@@ -608,7 +608,7 @@
 	\vspace{1mm}
 	\textbf{Seguimiento con un modelo equivocado.} En el camino de subida, el péndulo \SI{20}{\percent} más
 	pesado de todos modos llega arriba, con hasta \SI{0.37}{rad} de error en el camino
-	(\texttt{'heavy\_swing'}).
+	(\texttt{'pesado\_subida'}).
 \end{frame}
 
 %=====================================================================
@@ -648,8 +648,8 @@
 	ejemplo
 
 \begin{lstlisting}[style=py,basicstyle=\ttfamily\scriptsize]
-    'A1_T2':     dict(path='swing', T=2.0),
-    'B1_m055':   dict(path='hold', target=np.pi/2, m=0.55),
+    'A1_T2':     dict(camino='subida', T=2.0),
+    'B1_m055':   dict(camino='sostener', objetivo=np.pi/2, m=0.55),
 \end{lstlisting}
 
 	\vspace{-1mm}
@@ -662,9 +662,9 @@
 		\toprule
 		Clave & Significado & Por omisión & Dónde en las láminas \\
 		\midrule
-		\texttt{path}, \texttt{target} & \texttt{'hold'}, \texttt{'sine'}, \texttt{'swing'}, \texttt{'ramp'}, \texttt{'spin'}; ángulo a sostener & \texttt{'swing'}, \(\pi\) & regulación y seguimiento \\
+		\texttt{camino}, \texttt{objetivo} & \texttt{'sostener'}, \texttt{'seno'}, \texttt{'subida'}, \texttt{'rampa'}, \texttt{'giro'}; ángulo a sostener & \texttt{'subida'}, \(\pi\) & regulación y seguimiento \\
 		\texttt{T} & duración de la subida [s] & 3 & el camino \\
-		\texttt{law} & \texttt{'ct'} par calculado o \texttt{'pd'} PD + prealimentación & \texttt{'ct'} & qué pasa \\
+		\texttt{ley} & \texttt{'pc'} par calculado o \texttt{'pd'} PD + prealimentación & \texttt{'pc'} & qué pasa \\
 		\texttt{kp}, \texttt{kd} & ganancias de la ecuación del error & 16, 8 & el controlador \\
 		\texttt{m} & masa real [kg]; el controlador siempre cree 0.5 & 0.5 & modelo equivocado \\
 		\texttt{ki} & ganancia integral & 0 & tres arreglos \\

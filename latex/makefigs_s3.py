@@ -15,17 +15,17 @@ plt.rcParams.update({'pdf.fonttype':42,'ps.fonttype':42,
 
 SRC=open(os.path.join(HERE,'..','codigo','lyapunov_pendulo.py')).read().split("if __name__")[0]
 def run(name,T=None,extra=None):
-    s=SRC.replace("ESCENARIO = 'swing_up'","ESCENARIO = '%s'"%name)
+    s=SRC.replace("ESCENARIO = 'bombeo'","ESCENARIO = '%s'"%name)
     if extra: s=s.replace("ESCENARIOS = {","ESCENARIOS = {'%s': dict(%s),"%(name,extra))
-    if T: s=s.replace("T_END, H, FPS = 15.0","T_END, H, FPS = %s"%float(T))
-    ns={}; exec(s,ns); tc,(t,th,u,V)=ns['simulate'](); return tc,t,th,u,V,ns
+    if T: s=s.replace("T_FIN, H, FPS = 15.0","T_FIN, H, FPS = %s"%float(T))
+    ns={}; exec(s,ns); tc,(t,th,u,V)=ns['simular'](); return tc,t,th,u,V,ns
 m,l,g,b=0.5,0.3,9.81,0.05; ETOP=2*m*g*l
 def E(th,om): return 0.5*m*l**2*om**2+m*g*l*(1-np.cos(th))
 def ticks_pi(ax):
     ax.set_yticks([0,np.pi/2,np.pi]); ax.set_yticklabels(['0',r'$\pi/2$',r'$\pi$'])
 
-# ---- FIG 1: the free pendulum, energy and phase plane ----
-_,t,th,u,V,_=run('free'); _,t0,th0,u0,V0,_=run('free_no_fric')
+# ---- FIG 1: the libre pendulum, energia and phase plane ----
+_,t,th,u,V,_=run('libre'); _,t0,th0,u0,V0,_=run('libre_sin_friccion')
 fig,axs=plt.subplots(1,2,figsize=(7.4,2.1),gridspec_kw={'width_ratios':[1,1.15]}); fig.subplots_adjust(wspace=0.32)
 axs[0].plot(t0,V0,color=SLATE,ls='--',label=r'$b=0$: $E$ constante')
 axs[0].plot(t,V,color=BLUE,label=r'$b=0.05$: $E$ baja')
@@ -51,20 +51,20 @@ fig.savefig(os.path.join(OUT,'fig6_energy.pdf')); plt.close(fig)
 
 # ---- FIG 2: Design 1, PD + gravity compensation ----
 fig,axs=plt.subplots(1,2,figsize=(7.4,2.0)); fig.subplots_adjust(wspace=0.3)
-for name,tg,c,lab in [('hold_side',np.pi/2,BLUE,r'$\theta_d=\pi/2$'),('hold_120',2*np.pi/3,TEAL,r'$\theta_d=2\pi/3$'),
-                      ('hold_top',np.pi,GREEN,r'$\theta_d=\pi$'),('hold_wrong_m',np.pi/2,ROSE,r'$\theta_d=\pi/2$, $m=0.6$')]:
+for name,tg,c,lab in [('sostener_lado',np.pi/2,BLUE,r'$\theta_d=\pi/2$'),('sostener_120',2*np.pi/3,TEAL,r'$\theta_d=2\pi/3$'),
+                      ('sostener_arriba',np.pi,GREEN,r'$\theta_d=\pi$'),('sostener_m_errada',np.pi/2,ROSE,r'$\theta_d=\pi/2$, $m=0.6$')]:
     _,t,th,u,V,_=run(name)
     axs[0].plot(t,th,color=c,label=lab); axs[1].plot(t,u,color=c,lw=1.2)
-    if name!='hold_wrong_m': axs[0].axhline(tg,color=c,lw=0.6,ls=':')
+    if name!='sostener_m_errada': axs[0].axhline(tg,color=c,lw=0.6,ls=':')
 ticks_pi(axs[0]); axs[0].set_xlim(0,3); axs[1].set_xlim(0,3)
 axs[0].set_ylabel(r'$\theta$ [rad]'); axs[1].set_ylabel(r'$u$ [N$\cdot$m]')
 for a in axs: a.set_xlabel('t [s]')
 axs[0].legend(loc='lower right',fontsize=7)
 fig.savefig(os.path.join(OUT,'fig6_pdg.pdf')); plt.close(fig)
 
-# ---- FIG 3: Design 2, swing-up by energy pumping (1.2 N.m) ----
+# ---- FIG 3: Design 2, swing-up by energia pumping (1.2 N.m) ----
 fig,axs=plt.subplots(1,3,figsize=(7.6,1.95)); fig.subplots_adjust(wspace=0.38)
-tc,t,th,u,V,ns=run('swing_up',T=4)
+tc,t,th,u,V,ns=run('bombeo',T=4)
 axs[0].plot(t,th,color=BLUE); axs[1].plot(t,np.sqrt(2*V),color=GREEN); axs[2].plot(t,u,color=ROSE,lw=1.2)
 for a in axs:
     a.axvline(tc,color=SLATE,lw=0.6,ls=':'); a.set_xlim(0,4); a.set_xlabel('t [s]')
@@ -76,8 +76,8 @@ axs[2].set_ylim(-1.6,0.6)
 fig.savefig(os.path.join(OUT,'fig6_swing.pdf')); plt.close(fig)
 
 # ---- numerical checks quoted on the slides ----
-for name in ['free','free_no_fric','free_top','hold_side','hold_120','hold_top','hold_wrong_m',
-             'swing_up','swing_no_catch','swing_soft','swing_weaker','swing_at_rest']:
+for name in ['libre','libre_sin_friccion','libre_arriba','sostener_lado','sostener_120','sostener_arriba','sostener_m_errada',
+             'bombeo','bombeo_sin_atrapar','bombeo_suave','bombeo_debil','bombeo_en_reposo']:
     tc,t,th,u,V,_=run(name)
     print(f"{name:15s} theta_end {th[-1]:+.3f} V_end {V[-1]:.4f} max|u| {np.abs(u).max():.2f} catch {tc}")
 print('E(2.5,0)=',E(2.5,0),' b/k=',0.05/20,' E_top=',ETOP)

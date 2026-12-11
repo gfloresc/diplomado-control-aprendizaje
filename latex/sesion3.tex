@@ -65,14 +65,14 @@
 	La misma estructura de la Sesión 2: una lista \texttt{ESCENARIOS} arriba, una entrada por ejemplo, y
 	una sola línea que cambiar,
 	\[
-	\texttt{ESCENARIO = 'swing\_up'}\quad\longrightarrow\quad\texttt{ESCENARIO = 'free'}.
+	\texttt{ESCENARIO = 'bombeo'}\quad\longrightarrow\quad\texttt{ESCENARIO = 'libre'}.
 	\]
 
 	\vspace{1mm}
 	La animación muestra el péndulo y grafica tres curvas contra el tiempo: el ángulo \(\pend\), la
 	función \(V\) de las láminas (energía o función de Lyapunov) y el par \(u\).
 
-	\incode{[ENERGY] \dots{} [CATCH]}{los recuadros grises dicen qué escenario correr y qué líneas mirar.}
+	\incode{[ENERGIA] \dots{} [ATRAPAR]}{los recuadros grises dicen qué escenario correr y qué líneas mirar.}
 \end{frame}
 
 %=====================================================================
@@ -177,7 +177,7 @@
 		      la quita si empuja en contra.
 	\end{itemize}
 
-	\incode{[ENERGY]}{corre \texttt{'free'} (\(u=0\), soltado en \SI{2.5}{rad}) y \texttt{'free\_no\_fric'}
+	\incode{[ENERGIA]}{corre \texttt{'libre'} (\(u=0\), soltado en \SI{2.5}{rad}) y \texttt{'libre\_sin\_friccion'}
 	(con \(b=0\)). La gráfica de en medio es \(E(t)\).}
 \end{frame}
 
@@ -453,7 +453,7 @@
 	El péndulo va a \(\pend_d\) desde \emph{cualquier} inicio, bajo las condiciones de esta prueba: modelo
 	exacto, sin límite de par, \(k_p>0\) y \(b+m\ell^2k_d>0\).
 
-	\incode{[PDG]}{\texttt{pd\_gravity} envuelve \(e\) a \([-\pi,\pi)\) (el camino más corto).}
+	\incode{[PDG]}{\texttt{pd\_gravedad} envuelve \(e\) a \([-\pi,\pi)\) (el camino más corto).}
 \end{frame}
 
 %=====================================================================
@@ -474,8 +474,8 @@
 		      rompe \(\dot V\le0\).
 	\end{itemize}
 
-	\incode{[PDG]}{corre \texttt{'hold\_side'}, \texttt{'hold\_120'}, \texttt{'hold\_top'}. La gráfica de en
-	medio es \(V(t)\): nunca sube. Luego \texttt{'hold\_wrong\_m'}: \(V\) se detiene en \(0.052\), no en
+	\incode{[PDG]}{corre \texttt{'sostener\_lado'}, \texttt{'sostener\_120'}, \texttt{'sostener\_arriba'}. La gráfica de en
+	medio es \(V(t)\): nunca sube. Luego \texttt{'sostener\_m\_errada'}: \(V\) se detiene en \(0.052\), no en
 	\(0\). ¿Qué paso falló?}
 \end{frame}
 
@@ -535,7 +535,7 @@
 	conserva su signo y le sigue ganando a la fricción mientras \(|\dot\pend|<u_{\max}/b=\SI{24}{rad/s}\),
 	muy por encima de las velocidades de la subida (a lo más \SI{11.4}{rad/s}).
 
-	\incode{[SWING]}{en \texttt{controller}, las dos últimas líneas.}
+	\incode{[BOMBEO]}{en \texttt{control}, las dos últimas líneas.}
 \end{frame}
 
 %=====================================================================
@@ -561,7 +561,7 @@
 		\item con \(E\approx E_{top}\), el péndulo llega casi en reposo.
 	\end{itemize}
 
-	\incode{[CATCH]}{en \texttt{simulate}, las líneas con \texttt{near}.}
+	\incode{[ATRAPAR]}{en \texttt{simular}, las líneas con \texttt{cerca}.}
 \end{frame}
 
 %=====================================================================
@@ -581,7 +581,7 @@
 		      gravedad; aquí, alcanzar una energía y dejar que la gravedad ayude.
 	\end{itemize}
 
-	\incode{[SWING]}{corre \texttt{'swing\_up'}, luego \texttt{'swing\_weaker'} (\SI{0.6}{N.m}, atrapado en
+	\incode{[BOMBEO]}{corre \texttt{'bombeo'}, luego \texttt{'bombeo\_debil'} (\SI{0.6}{N.m}, atrapado en
 	\SI{2.75}{s}).}
 \end{frame}
 
@@ -593,9 +593,9 @@
 	\(\dot E=u\dot\pend-b\dot\pend^2\).
 
 	\begin{enumerate}
-		\item \texttt{'swing\_at\_rest'}: el péndulo empieza \emph{exactamente} colgando en reposo. El motor
+		\item \texttt{'bombeo\_en\_reposo'}: el péndulo empieza \emph{exactamente} colgando en reposo. El motor
 		      nunca se mueve. ¿Por qué? ¿Cómo lo arreglarías?
-		\item \texttt{'swing\_too\_weak'}: \(u_{\max}=\SI{0.35}{N.m}\). La energía deja de crecer como
+		\item \texttt{'bombeo\_muy\_debil'}: \(u_{\max}=\SI{0.35}{N.m}\). La energía deja de crecer como
 		      \SI{1}{J} antes de \(E_{top}\). ¿Qué término de \(\dot E\) gana, y en qué parte de la
 		      oscilación? ¿Ayudaría una \(k\) más grande?
 	\end{enumerate}
@@ -655,8 +655,8 @@
 	ejemplo
 
 \begin{lstlisting}[style=py,basicstyle=\ttfamily\scriptsize]
-    'A1_free2':   dict(law='none', theta0=2.0),
-    'C5_u05':     dict(law='swing', umax=0.5),
+    'A1_libre2':   dict(ley='ninguna', theta0=2.0),
+    'C5_u05':     dict(ley='bombeo', umax=0.5),
 \end{lstlisting}
 
 	\vspace{-1mm}
@@ -670,15 +670,15 @@
 		\toprule
 		Clave & Significado & Por omisión & Dónde en las láminas \\
 		\midrule
-		\texttt{law} & \texttt{'none'} libre, \texttt{'pdg'} Diseño 1, \texttt{'swing'} Diseño 2 & \texttt{'swing'} & \\
+		\texttt{ley} & \texttt{'ninguna'} libre, \texttt{'pdg'} Diseño 1, \texttt{'bombeo'} Diseño 2 & \texttt{'bombeo'} & \\
 		\texttt{theta0} & ángulo inicial, en reposo [rad] & 0.05 & energía, Ejercicio 2 \\
 		\texttt{b} & fricción & 0.05 & energía, LaSalle \\
-		\texttt{target} & ángulo que sostiene \texttt{'pdg'} [rad] & \(\pi\) & Diseño 1 \\
+		\texttt{objetivo} & ángulo que sostiene \texttt{'pdg'} [rad] & \(\pi\) & Diseño 1 \\
 		\texttt{kp}, \texttt{kd} & ganancias del Diseño 1 (y del atrapado) & 16, 8 & Diseño 1 \\
 		\texttt{m} & masa real [kg]; el controlador cree 0.5 & 0.5 & Diseño 1 \\
 		\texttt{k} & ganancia de bombeo & 20 & Diseño 2 \\
-		\texttt{umax} & límite del motor para \texttt{'swing'} [N\(\cdot\)m] & 1.2 & Diseño 2 \\
-		\texttt{catch} & cambiar al Diseño 1 cerca de arriba & \texttt{True} & el atrapado \\
+		\texttt{umax} & límite del motor para \texttt{'bombeo'} [N\(\cdot\)m] & 1.2 & Diseño 2 \\
+		\texttt{atrapar} & cambiar al Diseño 1 cerca de arriba & \texttt{True} & el atrapado \\
 		\bottomrule
 	\end{tabular}
 	\end{center}
@@ -693,7 +693,7 @@
 
 	\textbf{Parte A: energía}
 	\begin{enumerate}
-		\item Corre \texttt{law='none'} con \texttt{theta0} \(=1,\ 2,\ 2.5,\ 3\), y con \texttt{b=0}. Tabla:
+		\item Corre \texttt{ley='ninguna'} con \texttt{theta0} \(=1,\ 2,\ 2.5,\ 3\), y con \texttt{b=0}. Tabla:
 		      \(E(0)\) a mano, junto al primer valor de la gráfica de \(V\). ¿Hay algún \(\pend_0<\pi\), en
 		      reposo, desde el cual el péndulo libre pase por arriba? Explícalo con \(\dot E\).
 	\end{enumerate}
