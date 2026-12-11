@@ -52,7 +52,7 @@ LIM = np.array([(-0.5, 1.0), (-0.5, 0.5), (-1.0, 1.0)])
 
 
 def gravedad_en_cuerpo(q):
-    """[STATE] dirección de la gravedad vista desde el cuerpo, a partir del cuaternión (w, x, y, z)."""
+    """[ESTADO] dirección de la gravedad vista desde el cuerpo, a partir del cuaternión (w, x, y, z)."""
     w, x, y, z = q
     return np.array([2*(w*y - x*z), -2*(w*x + y*z), -(1 - 2*(x*x + y*y))])
 
@@ -117,7 +117,7 @@ class Go2:
             # [OBS] 47 números: giro (3), gravedad (3), comando (5), articulaciones (12+12), última acción (12)
             obs = np.concatenate([d.sensor('imu_gyro').data, gravedad_en_cuerpo(d.sensor('imu_quat').data),
                                   comando(d.time), q - Q_NOMINAL, dq, self.a]).astype(np.float32)
-            self.a = self.red.run(None, {'obs': obs[None]})[0][0].astype(np.float32)   # [POLICY]
+            self.a = self.red.run(None, {'obs': obs[None]})[0][0].astype(np.float32)   # [POLITICA]
             self.q_des = (Q_NOMINAL + ESCALA_ACCION*self.a)[POL_A_SDK]
         # [PD] cada motor sigue su posición deseada, como en el robot real
         d.ctrl[:] = KP*(self.q_des - d.qpos[self.jq]) - KD*d.qvel[self.jv]

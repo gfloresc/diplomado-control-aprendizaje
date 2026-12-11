@@ -8,12 +8,12 @@
 # probando en el simulador, con Q-learning tabular.
 #
 # MARCAS. Las láminas tienen recuadros grises con una marca. Búscala aquí:
-#   [ENV]     el entorno: el péndulo visto como una caja que da estado y recompensa
-#   [REWARD]  la recompensa: lo único que le decimos al agente sobre la meta
-#   [STATE]   cómo se discretiza el estado (la tabla Q tiene una celda por caja)
-#   [QLEARN]  la regla de actualización de Q-learning
-#   [EXPLORE] exploración epsilon-greedy
-#   [ENERGY]  el bombeo de energía de la Sesión 3, para comparar
+#   [ENTORNO]     el entorno: el péndulo visto como una caja que da estado y recompensa
+#   [RECOMPENSA]  la recompensa: lo único que le decimos al agente sobre la meta
+#   [ESTADO]   cómo se discretiza el estado (la tabla Q tiene una celda por caja)
+#   [QLEARNING]  la regla de actualización de Q-learning
+#   [EXPLORAR] exploración epsilon-greedy
+#   [ENERGIA]  el bombeo de energía de la Sesión 3, para comparar
 
 import numpy as np
 import matplotlib.pyplot as plt
@@ -28,11 +28,11 @@ ESCENARIOS = {
     'sin_epsilon_pesimista': dict(eps_min=0.0, eps_inicio=0.0, inicios='abajo',
                                   q_inicial=-1000.0),     # ahora sí deja de explorar
 
-    # --- [REWARD] cambiar la recompensa cambia lo que se aprende ---
+    # --- [RECOMPENSA] cambiar la recompensa cambia lo que se aprende ---
     'sin_castigo_vel': dict(w_vel=0.0),                # ¿cambia algo?
     'solo_arriba':     dict(recompensa='rala'),         # +1 solo si está arriba
 
-    # --- [STATE] la resolución de la tabla ---
+    # --- [ESTADO] la resolución de la tabla ---
     'tabla_gruesa':    dict(n_ang=11, n_vel=11),
     'tabla_fina':      dict(n_ang=51, n_vel=51, episodios=6000),   # unos 60 s
 
@@ -40,7 +40,7 @@ ESCENARIOS = {
     'mas_pesado':      dict(m_prueba=0.7),             # entrenado con 0.5 kg
     'motor_debil':     dict(umax_prueba=0.6),          # entrenado con 1.2 N.m
 
-    # --- [ENERGY] comparar con el controlador de la Sesión 3 ---
+    # --- [ENERGIA] comparar con el controlador de la Sesión 3 ---
     'energia':         dict(ley='energia'),
     'energia_debil':   dict(ley='energia', umax_prueba=0.6),
 
@@ -82,8 +82,8 @@ def wrap(a):
     return (a + np.pi) % (2*np.pi) - np.pi
 
 
-# ---------------- [ENV] el entorno ----------------
-def step(x, u, m=M_ENTRENA):
+# ---------------- [ENTORNO] el entorno ----------------
+def paso(x, u, m=M_ENTRENA):
     """Avanza el péndulo DT segundos con par u constante (RK4)."""
     def f(z):
         return np.array([z[1], (-m*G*L*np.sin(z[0]) - B*z[1] + u)/(m*L**2)])
@@ -94,15 +94,15 @@ def step(x, u, m=M_ENTRENA):
     return x
 
 
-# ---------------- [REWARD] la recompensa ----------------
-def reward(x, u):
+# ---------------- [RECOMPENSA] la recompensa ----------------
+def recompensa(x, u):
     e = wrap(x[0] - np.pi)                 # distancia a la posición de arriba
     if RECOMPENSA == 'rala':
         return 1.0 if abs(e) < 0.3 and abs(x[1]) < 2.0 else 0.0
     return -(e**2 + W_VEL*x[1]**2 + W_U*u**2)
 
 
-# ---------------- [STATE] de estado continuo a una celda de la tabla ----------------
+# ---------------- [ESTADO] de estado continuo a una celda de la tabla ----------------
 ACCIONES = np.array([-UMAX, 0.0, UMAX])   # el agente solo puede elegir entre tres pares
 
 
@@ -112,13 +112,13 @@ def celda(x):
     return i, j
 
 
-# ---------------- [QLEARN] entrenamiento ----------------
+# ---------------- [QLEARNING] entrenamiento ----------------
 def entrenar():
     rng = np.random.default_rng(SEMILLA)
     Q = np.full((N_ANG, N_VEL, len(ACCIONES)), Q_INICIAL)
     curva = []                              # retorno desde abajo, cada 100 episodios
     for ep in range(EPISODIOS):
-        # [EXPLORE] epsilon baja de EPS_INICIO a EPS_MIN en el 70% de los episodios
+        # [EXPLORAR] epsilon baja de EPS_INICIO a EPS_MIN en el 70% de los episodios
         eps = max(EPS_MIN, EPS_INICIO - (EPS_INICIO - EPS_MIN)*ep/(0.7*EPISODIOS))
         if INICIOS == 'mixtos' and rng.random() < 0.5:   # la mitad empieza en cualquier lado
             x = np.array([rng.uniform(-np.pi, np.pi), rng.uniform(-8, 8)])
@@ -131,8 +131,8 @@ def entrenar():
             else:
                 a = int(np.argmax(Q[i, j]))          # explotar: la mejor que conoce
             u = ACCIONES[a]
-            r = reward(x, u)
-            x2 = step(x, u)
+            r = recompensa(x, u)
+            x2 = paso(x, u)
             i2, j2 = celda(x2)
             # Q(s,a) <- Q(s,a) + alpha [ r + gamma max_a' Q(s',a') - Q(s,a) ]
             Q[i, j, a] += ALPHA*(r + GAMMA*Q[i2, j2].max() - Q[i, j, a])
@@ -144,7 +144,7 @@ def entrenar():
 
 # ---------------- probar una política ----------------
 def energia_u(x, umax, m):
-    """[ENERGY] bombeo de energía + atrapado (Sesión 3), saturado a umax."""
+    """[ENERGIA] bombeo de energía + atrapado (Sesión 3), saturado a umax."""
     E = 0.5*m*L**2*x[1]**2 + m*G*L*(1 - np.cos(x[0]))
     E_top = 2*m*G*L
     if abs(wrap(x[0] - np.pi)) < 0.3 and abs(x[1]) < 3.0:
@@ -163,9 +163,9 @@ def probar(Q, T=T_PRUEBA, m=M_PRUEBA, umax=UMAX_PRUEBA, x0=(0.05, 0.0)):
             u = energia_u(x, umax, m)
         else:
             u = float(np.clip(ACCIONES[int(np.argmax(Q[celda(x)]))], -umax, umax))
-        R += reward(x, u)
+        R += recompensa(x, u)
         t.append(k*DT); th.append(x[0]); uu.append(u)
-        x = step(x, u, m)
+        x = paso(x, u, m)
     return np.array(t), np.array(th), np.array(uu), R
 
 
