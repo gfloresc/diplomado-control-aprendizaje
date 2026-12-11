@@ -1,0 +1,758 @@
+%=====================================================================
+%  Diplomado en Control y Aprendizaje (TecNM -- TAMIU)
+%  Sesión 3: Energía, funciones de Lyapunov y diseño basado en Lyapunov
+%=====================================================================
+\documentclass[aspectratio=169,10pt]{beamer}
+\usetheme[numbering=fraction,progressbar=none,block=fill]{metropolis}
+\usepackage{prediplo}
+\usepackage{booktabs}
+
+\newcommand{\incode}[2]{%
+  \par\smallskip\noindent
+  \colorbox{codebg}{\parbox{\dimexpr\linewidth-2\fboxsep\relax}{\scriptsize
+    \codeicon\ \textcolor{tamiuMaroon}{\textbf{En \texttt{lyapunov\_pendulo.py}}, marca \texttt{#1}:} #2}}\par}
+\newcommand{\Et}{\tilde E}
+
+\title{Control y aprendizaje}
+\subtitle{Sesión 3: Energía, funciones de Lyapunov y diseño basado en Lyapunov}
+\author{Dr.\ Gerardo Flores \quad·\quad Dr.\ Abraham E.\ Rodríguez Mata}
+\date{}
+
+\begin{document}
+
+\coursetitlepage
+
+%=====================================================================
+\begin{frame}{Hoy}
+\modulebar{3}
+
+\begin{enumerate}\small
+  \item La energía del péndulo, y cómo cambia \hfill\emph{la primera función de Lyapunov}
+  \item La idea de Lyapunov: un tazón del que el movimiento solo puede bajar
+  \item El argumento de LaSalle: cuando \(\dot V\le0\) no alcanza
+  \item Diseñar con \(V\): sostener cualquier ángulo; subir con un motor débil
+  \item Laboratorio de simulación
+\end{enumerate}
+
+\begin{block}{Objetivos de aprendizaje}
+\begin{itemize}\small
+  \item calcular \(\dot V\) a lo largo del movimiento de un sistema, con la regla de la cadena;
+  \item decidir estabilidad con una función de Lyapunov, y saber lo que \emph{no} dice;
+  \item usar el argumento de LaSalle para mostrar que el error va a cero cuando \(\dot V\le0\);
+  \item diseñar un controlador eligiendo primero \(V\) y luego \(u\) para que \(\dot V\le0\).
+\end{itemize}
+\end{block}
+\end{frame}
+
+%=====================================================================
+\begin{frame}{Antes de empezar: el código}
+	\scriptsize
+
+	Todos los ejemplos y ejercicios de hoy corren desde \textbf{un solo} archivo de Python:
+	\[
+	\texttt{lyapunov\_pendulo.py}
+	\]
+
+	\vspace{1mm}
+	\begin{enumerate}
+		\item Entra a \texttt{github.com/gfloresc/diplomado-control-aprendizaje}, carpeta \texttt{codigo/},
+		      y descarga \texttt{lyapunov\_pendulo.py}.
+		\item Córrelo. Debes ver al péndulo balancearse de un lado a otro, cada vez más alto, hasta
+		      quedarse arriba, con un motor de solo \SI{1.2}{N.m}.
+	\end{enumerate}
+
+	\vspace{2mm}
+	La misma estructura de la Sesión 2: una lista \texttt{ESCENARIOS} arriba, una entrada por ejemplo, y
+	una sola línea que cambiar,
+	\[
+	\texttt{ESCENARIO = 'swing\_up'}\quad\longrightarrow\quad\texttt{ESCENARIO = 'free'}.
+	\]
+
+	\vspace{1mm}
+	La animación muestra el péndulo y grafica tres curvas contra el tiempo: el ángulo \(\pend\), la
+	función \(V\) de las láminas (energía o función de Lyapunov) y el par \(u\).
+
+	\incode{[ENERGY] \dots{} [CATCH]}{los recuadros grises dicen qué escenario correr y qué líneas mirar.}
+\end{frame}
+
+%=====================================================================
+\begin{frame}{Dónde nos quedamos}
+	\scriptsize
+
+	La Sesión 2 terminó con dos preguntas abiertas.
+
+	\vspace{2mm}
+	\textbf{1. Demostrar que el error va a cero, sin simular.} Con un modelo perfecto el error obedecía
+	\(\ddot e+k_d\dot e+k_p e=0\), y propusimos una ``energía del error''
+	\[
+	V=\tfrac12\dot e^{2}+\tfrac12k_p e^{2},\qquad \dot V=-k_d\,\dot e^{2}\le0 .
+	\]
+	Pero \(\dot V=0\) siempre que \(\dot e=0\), aunque \(e\neq0\). ¿Basta para decir que \(e\to0\)?
+
+	\vspace{2mm}
+	\textbf{2. El motor débil.} Seguir un camino de subida pide \SI{1.55}{N.m} en la horizontal. Con un
+	motor de \SI{1.2}{N.m}, el par calculado se saturó y el péndulo nunca llegó arriba. ¿Entonces es
+	imposible subirlo con \SI{1.2}{N.m}?
+
+	\vspace{3mm}
+	\begin{miniex}{La respuesta de hoy a las dos}
+		Pensar en términos de \textbf{energía}. Una función que solo puede bajar, más un argumento
+		(LaSalle), dice dónde termina el sistema sin resolver las ecuaciones (pregunta 1). Y un
+		controlador que bombea energía, en lugar de forzar un camino, sube el péndulo con \SI{1.2}{N.m},
+		incluso con \SI{0.6}{N.m} (pregunta 2).
+	\end{miniex}
+\end{frame}
+
+%=====================================================================
+\begin{frame}{La energía del péndulo}
+	\small
+
+	\begin{columns}[T,onlytextwidth]
+		\column{0.34\textwidth}
+		\centering
+		\begin{tikzpicture}[scale=1.15,>={Stealth[round]}]
+			\fill[figSlate] (-0.25,0) rectangle (0.25,0.08);
+			\draw[dashed,figSlate] (0,0) -- (0,-1.6);
+			\draw[very thick,figBlue] (0,0) -- ({1.4*sin(60)},{-1.4*cos(60)});
+			\fill[figBlue] ({1.4*sin(60)},{-1.4*cos(60)}) circle (0.11);
+			\draw[->,figSlate] (0,-0.55) arc (-90:-30:0.55);
+			\node[figSlate] at (0.32,-0.75) {\(\pend\)};
+			\node[figBlue] at (0.45,-0.25) {\(\ell\)};
+			\draw[dotted] (-0.3,-1.4) -- (1.6,-1.4);
+			\draw[dotted] ({1.4*sin(60)},{-1.4*cos(60)}) -- (1.6,{-1.4*cos(60)});
+			\draw[<->,figRose] (1.5,-1.4) -- (1.5,{-1.4*cos(60)});
+			\node[figRose,right] at (1.5,-1.05) {\(h\)};
+			\node[figSlate,below] at (0,-1.6) {\(\pend=0\)};
+		\end{tikzpicture}
+
+		\vspace{1mm}
+		\scriptsize \(h=\ell(1-\cos\pend)\): altura sobre el punto más bajo.
+
+		\column{0.62\textwidth}
+		\[
+		E(\pend,\dot\pend)=\underbrace{\tfrac12\,m\ell^2\dot\pend^{2}}_{\text{cinética}}
+		+\underbrace{mg\ell\,(1-\cos\pend)}_{\text{potencial, } mgh}
+		\]
+
+		\begin{itemize}\small
+			\item colgando en reposo (\(\pend=0,\ \dot\pend=0\)): \(E=0\);
+			\item arriba en reposo (\(\pend=\pi,\ \dot\pend=0\)): \(E_{top}=2mg\ell=\SI{2.943}{J}\);
+			\item \(E\ge0\) siempre, y \(E=0\) solo colgando en reposo.
+		\end{itemize}
+
+		\vspace{1mm}
+		El péndulo de siempre: \(m=\SI{0.5}{kg}\), \(\ell=\SI{0.3}{m}\), \(b=0.05\), así que
+		\(m\ell^2=0.045\) y \(mg\ell=1.4715\).
+
+		\vspace{1mm}
+		\textbf{Pregunta.} El motor y la fricción actúan sobre el péndulo. ¿Cómo cambia \(E\) en el
+		tiempo?
+	\end{columns}
+\end{frame}
+
+%=====================================================================
+\begin{frame}{Cómo cambia la energía: la regla de la cadena}
+	\small
+
+	\(E\) depende del tiempo solo a través de \(\pend(t)\) y \(\dot\pend(t)\).
+
+	Paso 1. \(\displaystyle \dot E=\frac{\partial E}{\partial\pend}\,\dot\pend
+	+\frac{\partial E}{\partial\dot\pend}\,\ddot\pend
+	= mg\ell\sin\pend\;\dot\pend+m\ell^2\dot\pend\;\ddot\pend .\)
+
+	Paso 2. Sustituimos \(m\ell^2\ddot\pend=-mg\ell\sin\pend-b\dot\pend+u\):
+	\[
+	\dot E= mg\ell\sin\pend\,\dot\pend+\dot\pend\big(-mg\ell\sin\pend-b\dot\pend+u\big).
+	\]
+
+	Paso 3. Los términos de gravedad se cancelan:
+	\[
+	\boxed{\;\dot E=-\,b\,\dot\pend^{2}+u\,\dot\pend\;}
+	\]
+
+	\vspace{-2mm}
+	\begin{itemize}\small
+		\item \(-b\dot\pend^2\le0\): la fricción solo puede \textbf{quitar} energía;
+		\item \(u\dot\pend\) es la \textbf{potencia} del motor: agrega energía si empuja con el movimiento,
+		      la quita si empuja en contra.
+	\end{itemize}
+
+	\incode{[ENERGY]}{corre \texttt{'free'} (\(u=0\), soltado en \SI{2.5}{rad}) y \texttt{'free\_no\_fric'}
+	(con \(b=0\)). La gráfica de en medio es \(E(t)\).}
+\end{frame}
+
+%=====================================================================
+\begin{frame}{Lo que muestra la simulación}
+	\scriptsize
+
+	\begin{center}
+		\includegraphics[width=0.8\textwidth]{fig6_energy.pdf}
+	\end{center}
+
+	\vspace{-1mm}
+	\begin{itemize}
+		\item \textbf{Izquierda.} Con fricción, \(E\) solo baja, en escalones: plana en los puntos de
+		      retorno (\(\dot\pend=0\)), más inclinada abajo. Sin fricción, \(E=\SI{2.650}{J}\) para siempre.
+		\item \textbf{Derecha.} Curvas de \(E\) constante en el plano \((\pend,\dot\pend)\). Como la fricción
+		      disipa energía, la trayectoria baja a niveles cada vez menores y termina abajo (estrella). Nunca
+		      puede alcanzar la curva roja \(E=E_{top}\), que pasa por arriba (cruces).
+	\end{itemize}
+
+	\textbf{Dos hechos, sin resolver la ecuación:} \(E\) es un tazón con su fondo en el punto de reposo,
+	y \(E\) nunca sube. Eso ya dice que el péndulo se queda cerca de abajo (la idea de Lyapunov). Para
+	demostrar que de verdad se \emph{detiene} ahí, necesitaremos un argumento más (LaSalle).
+\end{frame}
+
+%=====================================================================
+\begin{frame}{La idea de Lyapunov}
+	\small
+
+	\begin{columns}[T,onlytextwidth]
+		\column{0.46\textwidth}
+		\centering
+		\begin{tikzpicture}[scale=0.85,>={Stealth[round]}]
+			\draw[->,figSlate] (-2,0) -- (2.1,0) node[right] {\(x\)};
+			\draw[->,figSlate] (0,-0.1) -- (0,2.2) node[above] {\(V(x)\)};
+			\draw[very thick,figBlue] plot[domain=-1.75:1.75,samples=40] (\x,{0.6*\x*\x});
+			\fill[figRose] (1.45,{0.6*1.45*1.45+0.12}) circle (0.12);
+			\draw[->,thick,figRose] (1.25,1.15) -- (0.7,0.55);
+			\fill[figGreen] (0,0) circle (0.07);
+			\node[figGreen,below right] at (0,0) {\scriptsize equilibrio};
+		\end{tikzpicture}
+
+		\vspace{2mm}
+		\begin{tikzpicture}[scale=0.75,>={Stealth[round]}]
+			\foreach \r in {0.5,1,1.5} \draw[figSlate] (0,0) ellipse ({1.5*\r} and {0.8*\r});
+			\node[figSlate] at (2.6,0.9) {\scriptsize \(V=c\)};
+			\draw[->,thick,figRose] (2.3,0.6) .. controls (1.2,1.2) and (-0.8,0.9) .. (-0.6,0.2)
+			      .. controls (-0.4,-0.3) and (0.3,-0.2) .. (0.1,0);
+			\fill[figGreen] (0,0) circle (0.06);
+		\end{tikzpicture}
+
+		\column{0.52\textwidth}
+		Para estudiar un equilibrio, no resuelvas las ecuaciones. Busca una función \(V(x)\) que sea un
+		\textbf{tazón}:
+		\begin{itemize}
+			\item \(V=0\) en el equilibrio, \(V>0\) en todos los demás puntos cercanos;
+		\end{itemize}
+		y comprueba que el movimiento solo va \textbf{cuesta abajo}:
+		\begin{itemize}
+			\item \(\dot V\le0\) a lo largo de toda solución.
+		\end{itemize}
+
+		\vspace{1mm}
+		Entonces el estado no puede salirse de una curva de nivel \(V=c\) (\textbf{estabilidad}). Solo si
+		\(\dot V<0\) fuera del equilibrio es seguro que baja al fondo (\textbf{convergencia}).
+
+		Una \(V\) así es una \textbf{función de Lyapunov}. En sistemas mecánicos, prueba primero con la
+		energía.
+	\end{columns}
+\end{frame}
+
+%=====================================================================
+\begin{frame}{El teorema de Lyapunov, y cómo calcular \(\dot V\)}
+	\small
+
+	Sistema \(\dot x=f(x)\) con un equilibrio en \(x=0\) (se lleva ahí con \(e=x-x^\ast\)).
+	Toma \(V(x)\) con \(V(0)=0\) y \(V(x)>0\) para \(x\neq0\) en una región alrededor de \(0\).
+
+	\begin{center}\footnotesize
+	\begin{tabular}{ll}
+		\toprule
+		Si, en esa región, & entonces el equilibrio es \\
+		\midrule
+		\(\dot V\le0\) & \textbf{estable}: si empieza cerca, se queda cerca \\
+		\(\dot V<0\) para \(x\neq0\) & \textbf{asintóticamente estable}: además va a \(0\) \\
+		\(V>0\) y \(\dot V<0\) para todo \(x\neq0\), y \(V\to\infty\) cuando \(|x|\to\infty\) &
+		\textbf{globalmente} asintóticamente estable \\
+		\bottomrule
+	\end{tabular}
+	\end{center}
+
+	\textbf{Cómo calcular \(\dot V\).} Regla de la cadena, y luego sustituir \(\dot x\) por \(f(x)\), como
+	hicimos con \(E\):
+	\[
+	\dot V=\frac{\partial V}{\partial x_1}\dot x_1+\dots+\frac{\partial V}{\partial x_n}\dot x_n
+	=\nabla V(x)\cdot f(x).
+	\]
+	No hace falta resolver la ecuación: solo \(f\), que siempre tenemos.
+	\textbf{Cuidado.} Si tu \(V\) candidata falla, eso no demuestra nada: el sistema puede ser estable y
+	existir una \(V\) mejor. Fallar con una candidata nunca demuestra inestabilidad.
+\end{frame}
+
+%=====================================================================
+\begin{frame}{Ejercicio 1: donde la linealización no dice nada}
+	\small
+
+	Usa \(V=\tfrac12x^2\) en los dos sistemas escalares siguientes.
+
+	\begin{enumerate}
+		\item \(\dot x=-x^{3}\). Linealiza en \(x=0\): ¿cuál es el eigenvalor y qué te dice?
+		      Ahora calcula \(\dot V\). ¿Conclusión? ¿\(x\) va a \(0\) exponencialmente?
+		\item \(\dot x=-x+x^{3}\). La linealización dice que \(x=0\) es estable. ¿Pero desde qué tan lejos?
+		      Calcula \(\dot V\) y encuentra la región donde \(\dot V<0\). ¿Qué pasa si \(x(0)=2\)?
+		\item En ambos casos adivinaste \(V=\tfrac12x^2\). Si hubiera fallado, ¿eso demostraría que el
+		      equilibrio es inestable?
+	\end{enumerate}
+
+	\vspace{2mm}
+	\textbf{Pista.} \(\dot V=x\,\dot x\). Para un sistema escalar la linealización es
+	\(\dot{\delta x}=f'(0)\,\delta x\).
+\end{frame}
+
+%---------------------------------------------------------------------
+\begin{frame}{Ejercicio 1: solución}
+	\small
+
+	Paso 1. \(f(x)=-x^3\), \(f'(0)=-3x^2|_{0}=0\). Eigenvalor cero: el modelo lineal \(\dot{\delta x}=0\)
+	dice ``nada se mueve'', y eso es falso. La linealización \textbf{no concluye}. Con \(V\):
+	\(\dot V=x(-x^3)=-x^4<0\) para \(x\neq0\), en todas partes, y \(V\to\infty\). Globalmente
+	asintóticamente estable, pero no exponencialmente: \(x(t)=x_0/\sqrt{1+2x_0^2t}\), que decae como
+	\(1/\sqrt{2t}\), más lento que cualquier \(e^{-\lambda t}\).
+
+	\vspace{1mm}
+	Paso 2. \(f'(0)=-1+3x^2|_0=-1\): estable cerca de \(0\), y la linealización no dice más.
+	\(\dot V=x(-x+x^3)=-x^2(1-x^2)\), negativa para \(0<|x|<1\). Todo inicio con \(|x(0)|<1\) va a \(0\).
+	Desde \(x(0)=2\): \(\dot x=-2+8=6>0\), \(x\) crece y escapa (la solución explota en tiempo finito).
+	De hecho \(x=\pm1\) son otros dos equilibrios: la región no puede ser más grande.
+
+	\vspace{1mm}
+	Paso 3. No. Una \(V\) que falla solo significa una mala adivinanza; otra \(V\) podría funcionar. Para
+	demostrar inestabilidad se necesita otro argumento (por ejemplo, un eigenvalor con parte real positiva).
+
+	\vspace{1mm}
+	\textbf{Lección.} Lyapunov responde lo que la linealización no puede: casos con eigenvalor cero, y una
+	estimación de \emph{qué tan grande} es la región de atracción.
+\end{frame}
+
+%=====================================================================
+\begin{frame}{El problema con \(\dot V\le0\)}
+	\small
+
+	Para el péndulo libre (\(u=0\)), tomemos \(V=E\). Entonces
+	\[
+	\dot V=-b\,\dot\pend^{2}\le0 .
+	\]
+	\textbf{No} es \(<0\) en todo estado \(\neq0\): \(\dot V=0\) en todo punto con \(\dot\pend=0\), por
+	ejemplo los puntos de retorno de cada oscilación, donde \(\pend\neq0\).
+
+	\vspace{2mm}
+	Así que el teorema solo da \emph{estable}: el péndulo se queda cerca de abajo. No dice que se detenga.
+	Y la simulación muestra claramente que sí se detiene.
+
+	\vspace{2mm}
+	\textbf{La salida.} El péndulo solo puede estar en \(\dot\pend=0\) por un instante: en un punto de
+	retorno la gravedad lo vuelve a mover de inmediato, y \(E\) vuelve a bajar. El único lugar donde puede
+	\emph{quedarse} con \(\dot\pend=0\) es un equilibrio. Ese es el argumento de LaSalle.
+
+	\vspace{2mm}
+	El mismo problema apareció en la Sesión 2: \(\dot V=-k_d\dot e^2\) es cero siempre que \(\dot e=0\).
+\end{frame}
+
+%=====================================================================
+\begin{frame}{El argumento de LaSalle}
+	\small
+
+	\begin{block}{LaSalle (versión informal)}
+		Supón que el movimiento se queda en un conjunto compacto \(\Omega\) del que no puede salir (por
+		ejemplo, un conjunto de nivel acotado \(V\le c\)), y que \(\dot V\le0\) en \(\Omega\). Entonces el
+		estado termina en el conjunto más grande de estados donde puede \emph{quedarse para siempre} con
+		\(\dot V=0\).
+	\end{block}
+
+	\textbf{Receta, para el péndulo libre} (\(b>0\); ángulo módulo \(2\pi\); la velocidad está acotada
+	porque \(E\) nunca crece).
+
+	Paso 1. ¿Dónde es \(\dot V=0\)? Donde \(\dot\pend=0\).
+
+	Paso 2. Quedarse ahí para siempre: \(\dot\pend(t)\equiv0\), así que \(\ddot\pend\equiv0\).
+
+	Paso 3. Lo metemos en el modelo: \(0=-mg\ell\sin\pend-0\), así que \(\sin\pend=0\): \(\pend=0\) o
+	\(\pend=\pi\) (módulo \(2\pi\)).
+
+	Paso 4. Termina abajo o exactamente arriba. Soltado desde \SI{2.5}{rad},
+	\(E(0)=\SI{2.650}{J}<E_{top}=\SI{2.943}{J}\): no puede estar arriba (\(E\) tendría que subir), así
+	que termina abajo.
+\end{frame}
+
+%=====================================================================
+\begin{frame}{LaSalle responde la pregunta de la Sesión 2}
+	\small
+
+	Par calculado con modelo perfecto: \(\ddot e+k_d\dot e+k_p e=0\), y
+	\[
+	V=\tfrac12\dot e^{2}+\tfrac12k_p e^{2}\ (\text{un tazón, cero solo en }e=\dot e=0),\qquad
+	\dot V=\dot e(-k_d\dot e-k_p e)+k_p e\,\dot e=-k_d\dot e^{2}\le0 .
+	\]
+
+	Paso 1. \(\dot V=0\) donde \(\dot e=0\).
+
+	Paso 2. Quedarse ahí: \(\dot e\equiv0\), así que \(\ddot e\equiv0\).
+
+	Paso 3. La ecuación del error da \(0+0+k_p e=0\), así que \(e=0\).
+
+	Paso 4. El único estado donde puede quedarse es \(e=\dot e=0\): el error va a cero, desde cualquier
+	condición inicial. \(\square\)
+
+	\vspace{1mm}
+	No hizo falta una sola simulación, y no se linealizó nada.
+
+	\vspace{1mm}
+	\textbf{El patrón.} \(\dot V\le0\) dice ``el sistema no sube''. LaSalle agrega ``y no puede descansar en
+	ningún lado excepto en el equilibrio''. Juntos: va al equilibrio.
+\end{frame}
+
+%=====================================================================
+\begin{frame}{Del análisis al diseño}
+	\small
+
+	Hasta ahora \(V\) sirvió para \emph{revisar} un sistema. Ahora la usamos para \emph{construir} el
+	controlador. Recuerda \(\dot E=-b\dot\pend^2+u\,\dot\pend\): la entrada \(u\) aparece en \(\dot V\).
+	Podemos elegirla para que \(\dot V\le0\).
+
+	\vspace{2mm}
+	\begin{block}{Diseño basado en Lyapunov, cuatro pasos}
+		\begin{enumerate}
+			\item Elegir \(V\): cero en la meta, positiva en otro lado (una energía es un buen comienzo).
+			\item Calcular \(\dot V\) con el modelo. Aparece la entrada \(u\).
+			\item Elegir \(u\) para que \(\dot V\le0\), conservando los términos que ya ayudan.
+			\item Usar LaSalle para comprobar que el estado solo puede descansar en la meta.
+		\end{enumerate}
+	\end{block}
+	El paso 3 solo (\(\dot V\le0\)) da estabilidad. El paso 4, o \(\dot V<0\), es lo que da convergencia a
+	la meta.
+
+	\vspace{1mm}
+	Dos diseños: sostener cualquier ángulo (1), y subir el péndulo con un motor débil (2).
+\end{frame}
+
+%=====================================================================
+\begin{frame}{Diseño 1: sostener cualquier ángulo}
+	\small
+
+	Meta: sostener \(\pend_d\) (constante). Error \(e=\pend-\pend_d\), así que \(\dot e=\dot\pend\),
+	\(\ddot e=\ddot\pend\). La ecuación del error, con \(\pend=e+\pend_d\):
+	\[
+	m\ell^2\ddot e=-mg\ell\sin(e+\pend_d)-b\dot e+u .
+	\]
+
+	Paso 1. Elegimos \(V=\tfrac12m\ell^2\dot e^{2}+\tfrac12m\ell^2k_p e^{2}\) (energía cinética más un
+	``resorte'' sobre el error).
+
+	Paso 2. \(\dot V=\dot e\,(m\ell^2\ddot e)+m\ell^2k_p e\dot e
+	=\dot e\,\big[-mg\ell\sin(e+\pend_d)-b\dot e+u+m\ell^2k_p e\big]\).
+
+	Paso 3. Cancelar la gravedad, cancelar el término del resorte, agregar amortiguamiento:
+	\[
+	\boxed{\;u=mg\ell\sin(e+\pend_d)-m\ell^2\big(k_p e+k_d\dot e\big)\;}
+	\quad\Longrightarrow\quad
+	\dot V=-\big(b+m\ell^2k_d\big)\,\dot e^{2}\le0 .
+	\]
+
+	Paso 4. LaSalle: \(\dot e\equiv0\Rightarrow\ddot e\equiv0\Rightarrow m\ell^2k_p e=0\Rightarrow e=0\).
+	El péndulo va a \(\pend_d\) desde \emph{cualquier} inicio, bajo las condiciones de esta prueba: modelo
+	exacto, sin límite de par, \(k_p>0\) y \(b+m\ell^2k_d>0\).
+
+	\incode{[PDG]}{\texttt{pd\_gravity} envuelve \(e\) a \([-\pi,\pi)\) (el camino más corto).}
+\end{frame}
+
+%=====================================================================
+\begin{frame}{Diseño 1: lo que hace}
+	\scriptsize
+
+	\begin{center}
+		\includegraphics[width=0.6\textwidth]{fig6_pdg.pdf}
+	\end{center}
+
+	\begin{itemize}
+		\item Desde colgando en reposo, sostiene \(\pi/2\), \(2\pi/3\) y arriba. El par final es el par de
+		      sostén \(mg\ell\sin\pend_d\): \SI{1.47}{N.m} en la horizontal, \SI{0} arriba.
+		\item \textbf{La fricción no se canceló}, a diferencia de la Sesión 2: \(-b\dot e^2\) ya ayuda a
+		      \(\dot V\). El diseño con Lyapunov conserva lo que ayuda y solo pelea contra lo que estorba.
+		\item \textbf{Masa equivocada} (rojo, \(m=0.6\)): se detiene en \(1.191\), un error de \(-0.38\),
+		      como en la Sesión 2. El Paso 3 canceló la gravedad con \(\hat m=0.5\); el término que sobra
+		      rompe \(\dot V\le0\).
+	\end{itemize}
+
+	\incode{[PDG]}{corre \texttt{'hold\_side'}, \texttt{'hold\_120'}, \texttt{'hold\_top'}. La gráfica de en
+	medio es \(V(t)\): nunca sube. Luego \texttt{'hold\_wrong\_m'}: \(V\) se detiene en \(0.052\), no en
+	\(0\). ¿Qué paso falló?}
+\end{frame}
+
+%=====================================================================
+\begin{frame}{Diseño 2: el problema}
+	\small
+
+	\textbf{Meta.} Llevar el péndulo de colgando en reposo a arriba en reposo, con un motor débil:
+	\(|u|\le u_{\max}=\SI{1.2}{N.m}\).
+
+	\vspace{1mm}
+	\textbf{Por qué es difícil.} Sostener el péndulo horizontal pide \(mg\ell=\SI{1.47}{N.m}\), más de lo
+	que da el motor. Empujarlo directo hacia arriba es imposible (la Sesión 2 lo intentó con un camino:
+	falló).
+
+	\vspace{1mm}
+	\textbf{Idea.} Balancearlo, como se empuja a un niño en un columpio: empujar \emph{en el sentido del
+	movimiento}, un poco en cada oscilación, hasta que el péndulo tenga la energía de la posición de arriba.
+	Luego atraparlo.
+
+	\vspace{2mm}
+	\textbf{Las ecuaciones que necesitamos}
+	\[
+	E=\tfrac12m\ell^2\dot\pend^{2}+mg\ell(1-\cos\pend),\qquad
+	E_{top}=2mg\ell=\SI{2.943}{J}\ \ (\text{arriba, en reposo}),
+	\]
+	\[
+	\dot E=u\,\dot\pend-b\,\dot\pend^{2}\qquad(\text{la lámina de la regla de la cadena}).
+	\]
+	Así que el motor agrega energía cuando \(u\) tiene el signo de \(\dot\pend\). La tarea se vuelve:
+	llevar \(E\) a \(E_{top}\).
+\end{frame}
+
+%=====================================================================
+\begin{frame}{Diseño 2: el controlador, a partir de \(V\)}
+	\small
+
+	Paso 1. Elegimos \(V=\tfrac12\big(E-E_{top}\big)^2\): cero cuando la energía es la correcta.
+
+	Paso 2. \(\dot V=(E-E_{top})\,\dot E=(E-E_{top})\big(u\,\dot\pend-b\,\dot\pend^{2}\big)\).
+
+	Paso 3. Ahora la fricción \emph{estorba}: debajo de la energía de arriba (\(E<E_{top}\)) el término
+	\(-(E-E_{top})\,b\dot\pend^2\) es positivo. Así que la cancelamos, y agregamos la bomba:
+	\[
+	u=\big(b-k\,(E-E_{top})\big)\,\dot\pend
+	\quad\Longrightarrow\quad
+	\dot V=-k\,(E-E_{top})^2\,\dot\pend^{2}\le0,\qquad k=20 .
+	\]
+	(En el Diseño 1 la fricción ayudaba, así que la conservamos: conservar lo que ayuda, cancelar lo que
+	estorba.)
+
+	\textbf{Cómo leer la ley.} Debajo de la energía de arriba, \(u\) tiene el signo de \(\dot\pend\):
+	empujar con el movimiento.
+
+	\vspace{1mm}
+	\textbf{Límite del motor.} El motor aplica \(\mathrm{sat}(u)\), a lo más \SI{1.2}{N.m}. El empuje
+	conserva su signo y le sigue ganando a la fricción mientras \(|\dot\pend|<u_{\max}/b=\SI{24}{rad/s}\),
+	muy por encima de las velocidades de la subida (a lo más \SI{11.4}{rad/s}).
+
+	\incode{[SWING]}{en \texttt{controller}, las dos últimas líneas.}
+\end{frame}
+
+%=====================================================================
+\begin{frame}{Diseño 2: atraparlo arriba}
+	\small
+
+	\(V=0\) en toda la curva \(E=E_{top}\), no solo arriba. Al llegar a la energía correcta, el péndulo se
+	acerca a la posición de arriba cada vez más lento (nunca llega en tiempo finito), y arriba es inestable:
+	cualquier perturbación lo tira. Necesitamos un segundo controlador que sostenga el ángulo.
+
+	\vspace{1mm}
+	\textbf{Regla de conmutación.} Bombear hasta que el péndulo esté cerca de arriba y lento,
+	\[
+	|\mathrm{wrap}(\pend-\pi)|<\SI{0.3}{rad}\ (17^\circ)\quad\text{y}\quad|\dot\pend|<\SI{3}{rad/s},
+	\]
+	y entonces cambiar al Diseño 1 con \(\pend_d=\pi\) (limitado a \(u_{\max}\)), sin regresar nunca.
+	(\(\mathrm{wrap}\) lleva los ángulos a \([-\pi,\pi)\); \(-\pi\) y \(\pi\) son la misma posición.)
+
+	\vspace{1mm}
+	\textbf{Por qué el Diseño 1 lo puede sostener con un motor débil}
+	\begin{itemize}
+		\item cerca de arriba, el par de la gravedad \(mg\ell\sin\pend\) es pequeño;
+		\item con \(E\approx E_{top}\), el péndulo llega casi en reposo.
+	\end{itemize}
+
+	\incode{[CATCH]}{en \texttt{simulate}, las líneas con \texttt{near}.}
+\end{frame}
+
+%=====================================================================
+\begin{frame}{Diseño 2: qué pasa}
+	\small
+
+	\begin{center}
+		\includegraphics[width=0.72\textwidth]{fig6_swing.pdf}
+	\end{center}
+
+	\vspace{-1mm}
+	\begin{itemize}
+		\item El motor empuja en su límite, \SI{-1.2}{N.m}, en el sentido en que el péndulo ya está cayendo;
+		      la inercia lo lleva más allá de la horizontal. \(|E-E_{top}|\) solo baja, y el péndulo se
+		      atrapa en \SI{1.42}{s}, y luego se sostiene arriba con \(u\approx0\).
+		\item \textbf{El mismo motor de la Sesión 2, otra pregunta}: allá, seguir un camino contra la
+		      gravedad; aquí, alcanzar una energía y dejar que la gravedad ayude.
+	\end{itemize}
+
+	\incode{[SWING]}{corre \texttt{'swing\_up'}, luego \texttt{'swing\_weaker'} (\SI{0.6}{N.m}, atrapado en
+	\SI{2.75}{s}).}
+\end{frame}
+
+%=====================================================================
+\begin{frame}{Ejercicio 2: cuando la subida falla}
+	\small
+
+	Corre cada escenario y luego explícalo con \(u=\mathrm{sat}\big((b-k(E-E_{top}))\dot\pend\big)\) y
+	\(\dot E=u\dot\pend-b\dot\pend^2\).
+
+	\begin{enumerate}
+		\item \texttt{'swing\_at\_rest'}: el péndulo empieza \emph{exactamente} colgando en reposo. El motor
+		      nunca se mueve. ¿Por qué? ¿Cómo lo arreglarías?
+		\item \texttt{'swing\_too\_weak'}: \(u_{\max}=\SI{0.35}{N.m}\). La energía deja de crecer como
+		      \SI{1}{J} antes de \(E_{top}\). ¿Qué término de \(\dot E\) gana, y en qué parte de la
+		      oscilación? ¿Ayudaría una \(k\) más grande?
+	\end{enumerate}
+
+	\vspace{2mm}
+	\textbf{Pista para 2.} Abajo, ¿qué tan rápido debe moverse el péndulo para tener \(E=E_{top}\)?
+\end{frame}
+
+%---------------------------------------------------------------------
+\begin{frame}{Ejercicio 2: solución}
+	\small
+
+	Paso 1. \(\dot\pend=0\) da \(u=0\), y abajo la gravedad tampoco da par: es un equilibrio, nada se
+	mueve. Arreglo: un pequeño empujón inicial (el inicio por omisión es \(\pend_0=\SI{0.05}{rad}\)).
+
+	\vspace{1mm}
+	Paso 2. Abajo, \(\tfrac12m\ell^2\dot\pend^2=E_{top}\) da \(\dot\pend=2\sqrt{g/\ell}=\SI{11.4}{rad/s}\).
+	El motor agrega a lo más \(u_{\max}|\dot\pend|\); la fricción quita \(b\dot\pend^2\). La fricción gana
+	cuando \(|\dot\pend|>u_{\max}/b=\SI{7}{rad/s}\): cerca de abajo, cada oscilación pierde lo que ganó.
+	Una \(k\) más grande no ayuda, el motor ya está en su límite. Arreglo: un motor más fuerte
+	(\SI{0.4}{N.m} apenas funciona) o menos fricción.
+
+	\vspace{1mm}
+	\textbf{Lección.} \(\dot E\) explica cada falla en una línea, y señala el arreglo.
+\end{frame}
+
+%=====================================================================
+\begin{frame}{Linealización contra Lyapunov}
+	\footnotesize
+
+	\begin{center}
+	\begin{tabular}{p{0.2\textwidth}p{0.34\textwidth}p{0.36\textwidth}}
+		\toprule
+		& Linealización + eigenvalores & Lyapunov \\
+		\midrule
+		Responde & cerca de un equilibrio & en una región que se puede estimar, a veces en todas partes \\
+		Necesitas & jacobianos y eigenvalores & una función \(V\) (prueba primero la energía) \\
+		Diseño & colocar eigenvalores & elegir \(V\), luego \(u\) con \(\dot V\le0\) \\
+		Saturación & fuera de la teoría & incluida, si \(\dot V\le0\) se sigue cumpliendo con \(|u|\le u_{\max}\) \\
+		Términos del modelo & todos linealizados & conservar los que ayudan (fricción) \\
+		Punto débil & solo local & encontrar \(V\) es un arte; no encontrarla no demuestra nada \\
+		\bottomrule
+	\end{tabular}
+	\end{center}
+
+	\vspace{2mm}
+	En la práctica se usan juntos: control por energía para llevar el sistema a una región donde se pueda
+	estabilizar localmente (la subida), y un controlador lineal o sencillo para sostenerlo ahí (el
+	atrapado).
+\end{frame}
+
+%=====================================================================
+\begin{frame}[fragile]{Laboratorio 3: corre tu propio escenario}
+	\scriptsize
+
+	Al final de \texttt{ESCENARIOS} en \texttt{lyapunov\_pendulo.py}, agrega una línea por caso, por
+	ejemplo
+
+\begin{lstlisting}[style=py,basicstyle=\ttfamily\scriptsize]
+    'A1_free2':   dict(law='none', theta0=2.0),
+    'C5_u05':     dict(law='swing', umax=0.5),
+\end{lstlisting}
+
+	\vspace{-1mm}
+	pon \texttt{ESCENARIO} con ese nombre y córrelo. Cada corrida imprime el ángulo final, la \(V\) final,
+	el mayor aumento de \(V\), el par máximo y, en la subida, el tiempo en que se atrapa. Guarda las
+	gráficas en \texttt{<nombre>.png} y muestra la animación (15 s).
+
+	\vspace{1mm}
+	\begin{center}
+	\begin{tabular}{llll}
+		\toprule
+		Clave & Significado & Por omisión & Dónde en las láminas \\
+		\midrule
+		\texttt{law} & \texttt{'none'} libre, \texttt{'pdg'} Diseño 1, \texttt{'swing'} Diseño 2 & \texttt{'swing'} & \\
+		\texttt{theta0} & ángulo inicial, en reposo [rad] & 0.05 & energía, Ejercicio 2 \\
+		\texttt{b} & fricción & 0.05 & energía, LaSalle \\
+		\texttt{target} & ángulo que sostiene \texttt{'pdg'} [rad] & \(\pi\) & Diseño 1 \\
+		\texttt{kp}, \texttt{kd} & ganancias del Diseño 1 (y del atrapado) & 16, 8 & Diseño 1 \\
+		\texttt{m} & masa real [kg]; el controlador cree 0.5 & 0.5 & Diseño 1 \\
+		\texttt{k} & ganancia de bombeo & 20 & Diseño 2 \\
+		\texttt{umax} & límite del motor para \texttt{'swing'} [N\(\cdot\)m] & 1.2 & Diseño 2 \\
+		\texttt{catch} & cambiar al Diseño 1 cerca de arriba & \texttt{True} & el atrapado \\
+		\bottomrule
+	\end{tabular}
+	\end{center}
+\end{frame}
+
+%---------------------------------------------------------------------
+\begin{frame}{Laboratorio 3: qué hacer}
+	\scriptsize
+
+	En cada punto, \textbf{predice primero} (una oración, usando \(\dot V\)), luego corre, y luego explica
+	cualquier diferencia entre la predicción y el resultado.
+
+	\textbf{Parte A: energía}
+	\begin{enumerate}
+		\item Corre \texttt{law='none'} con \texttt{theta0} \(=1,\ 2,\ 2.5,\ 3\), y con \texttt{b=0}. Tabla:
+		      \(E(0)\) a mano, junto al primer valor de la gráfica de \(V\). ¿Hay algún \(\pend_0<\pi\), en
+		      reposo, desde el cual el péndulo libre pase por arriba? Explícalo con \(\dot E\).
+	\end{enumerate}
+
+	\vspace{1mm}
+	\textbf{Parte B: Diseño 1}
+	\begin{enumerate}\setcounter{enumi}{1}
+		\item Sostén \(\pi/2\) con \texttt{kd=0}; luego con \texttt{kd=0} y \texttt{b=0}. ¿Se asienta?
+		      Explica ambos casos con \(\dot V=-(b+m\ell^2k_d)\dot e^2\) y LaSalle.
+		\item Sostén \(\pi/2\) con \texttt{m} \(=0.45,\ 0.55,\ 0.6\). ¿\(V\) va a cero? ¿Qué paso de la
+		      prueba del Diseño 1 deja de cumplirse, y por qué?
+	\end{enumerate}
+
+	\textbf{Parte C: Diseño 2}
+	\begin{enumerate}\setcounter{enumi}{3}
+		\item Sube el péndulo con \texttt{umax} \(=1.2,\ 0.8,\ 0.6,\ 0.5,\ 0.4,\ 0.35\). Tabla: tiempo de
+		      atrapado. ¿Qué motores funcionan dentro de los 15 s de la simulación? Compara con \(mg\ell\),
+		      y explica las fallas con el Ejercicio 2.
+	\end{enumerate}
+
+	No hace falta escribir código nuevo.
+\end{frame}
+
+%=====================================================================
+\begin{frame}{Cierre y siguiente sesión}
+	\scriptsize
+
+	\begin{columns}[T,onlytextwidth]
+
+		\column{0.48\textwidth}
+
+		Hoy
+		\begin{itemize}
+			\item la energía del péndulo obedece \(\dot E=-b\dot\pend^2+u\dot\pend\): la fricción quita, el
+			      motor agrega potencia \(u\dot\pend\);
+			\item Lyapunov: un tazón \(V\) con \(\dot V\le0\) muestra estabilidad sin resolver las
+			      ecuaciones;
+			\item LaSalle: con \(\dot V\le0\), el estado termina donde puede quedarse con \(\dot V=0\); esto
+			      demostró \(e\to0\) para la Sesión 2;
+			\item diseño: elegir \(V\), luego \(u\). PD + compensación de gravedad sostiene cualquier ángulo;
+			      el bombeo de energía, con un atrapado, sube el péndulo con un motor más débil que \(mg\ell\).
+		\end{itemize}
+
+		\column{0.48\textwidth}
+
+		Siguiente sesión: aprendizaje por refuerzo
+		\begin{itemize}
+			\item el mismo péndulo, el mismo motor de \SI{1.2}{N.m}, pero \emph{sin} usar las ecuaciones
+			      para diseñar;
+			\item una recompensa en lugar de una \(V\), una política en lugar de una ley de control;
+			\item ¿descubre sola el bombeo de energía? ¿Qué perdemos a cambio?
+		\end{itemize}
+
+	\end{columns}
+
+	\vspace{3mm}
+	\begin{alertblock}{Tarea}
+		Puntos 1 a 4 del Laboratorio 3, en un solo PDF con las tablas, imágenes y respuestas breves.
+	\end{alertblock}
+\end{frame}
+
+\end{document}

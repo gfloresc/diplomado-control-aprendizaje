@@ -1,0 +1,222 @@
+%=====================================================================
+%  prediplo.sty  --  estilo del Diplomado en Control y Aprendizaje (TecNM--TAMIU)
+%  Dr. Gerardo Flores, Texas A&M International University
+%
+%  Usage in each session file:
+%     \documentclass[aspectratio=169,10pt]{beamer}
+%     \usetheme[numbering=fraction,progressbar=none,block=fill]{metropolis}
+%     \usepackage{prediplo}
+%
+%  Requires in the same folder: tamiu_logo.pdf, itch_logo.png
+%=====================================================================
+\ProvidesPackage{prediplo}[2026/12/11 Diplomado TecNM-TAMIU]
+
+% T1 needs scalable CM (lmodern / cm-super), unavailable here:
+% keeping OT1 avoids blurry Type 3 bitmap fonts.
+%\usepackage[T1]{fontenc}
+\usepackage[utf8]{inputenc}
+\usepackage{amsmath,amssymb,bm}
+\usepackage{mathtools}   % bsmallmatrix, etc.
+\usepackage{graphicx}
+\graphicspath{{figures/}{./}}
+\usepackage{tikz}
+\usepackage{siunitx}
+\usepackage{listings}
+\usepackage[most]{tcolorbox}
+\usetikzlibrary{arrows.meta,positioning,calc,patterns,decorations.pathmorphing}
+
+%---------------------------------------------------------------------
+%  Palette
+%  - maroon/silver: institutional accents only (titles, emphasis)
+%  - fig*: figure palette, chosen for contrast and colorblind safety
+%---------------------------------------------------------------------
+\definecolor{tamiuMaroon}{HTML}{61162D}
+\definecolor{tamiuSilver}{HTML}{CCCCCC}
+\definecolor{inkDark}{HTML}{22252A}
+
+\definecolor{figBlue}{HTML}{1F6F8B}
+\definecolor{figTeal}{HTML}{2A9D8F}
+\definecolor{figAmber}{HTML}{E9A13B}
+\definecolor{figSlate}{HTML}{55606E}
+\definecolor{figRose}{HTML}{C1666B}
+\definecolor{figGreen}{HTML}{4C956C}
+\definecolor{codebg}{HTML}{F6F7F8}
+
+\setbeamercolor{normal text}{fg=inkDark,bg=white}
+\setbeamercolor{alerted text}{fg=tamiuMaroon}
+\setbeamercolor{structure}{fg=tamiuMaroon}
+% --- flat frame title: no colored bar
+\setbeamercolor{frametitle}{bg=white,fg=tamiuMaroon}
+\setbeamercolor{palette primary}{bg=white,fg=tamiuMaroon}
+\setbeamercolor{title separator}{fg=tamiuMaroon}
+\setbeamercolor{itemize item}{fg=figBlue}
+\setbeamercolor{itemize subitem}{fg=figBlue}
+\setbeamercolor{enumerate item}{fg=figBlue}
+\setbeamercolor{block title}{bg=figSlate!12,fg=figSlate}
+\setbeamercolor{block body}{bg=figSlate!6,fg=inkDark}
+\setbeamercolor{block title alerted}{bg=tamiuMaroon!12,fg=tamiuMaroon}
+\setbeamercolor{block body alerted}{bg=tamiuMaroon!5,fg=inkDark}
+
+\setbeamertemplate{navigation symbols}{}
+
+% frame title: text plus a thin hairline, no filled bar
+\setbeamertemplate{frametitle}{%
+  \nointerlineskip%
+  \vspace{2.2ex}%
+  \begin{minipage}{\textwidth}%
+    {\usebeamerfont{frametitle}\usebeamercolor[fg]{frametitle}\insertframetitle}\par%
+    \vspace{0.6ex}%
+    {\color{tamiuSilver}\rule{\textwidth}{0.4pt}}%
+  \end{minipage}\par%
+  \vspace{-0.4ex}%
+}
+
+%---------------------------------------------------------------------
+%  Course macros  (reuse verbatim in every session deck)
+%---------------------------------------------------------------------
+\newcommand{\R}{\mathbb{R}}
+\newcommand{\st}{\bm{x}}
+\newcommand{\inp}{\bm{u}}
+\newcommand{\out}{\bm{y}}
+\newcommand{\sdes}{\bm{x}_d}
+\newcommand{\dst}{\dot{\bm{x}}}
+\newcommand{\A}{\bm{A}}
+\newcommand{\B}{\bm{B}}
+\newcommand{\C}{\bm{C}}
+\newcommand{\Dm}{\bm{D}}
+\newcommand{\pend}{\theta}
+\newcommand{\bd}{\bm{d}}
+\newcommand{\bth}{\bm{\vartheta}}
+
+% ---- icons -----------------------------------------------------------
+% lightbulb: marks a worked mini-example
+\newcommand{\bulbicon}{\tikz[baseline=-0.55ex,scale=0.075]{
+  \draw[figAmber,line width=2.4pt,fill=figAmber!25] (0,0) circle (1);
+  \draw[figAmber,line width=2.4pt] (-0.5,-1.25) -- (0.5,-1.25);
+  \draw[figAmber,line width=2.4pt] (-0.34,-1.85) -- (0.34,-1.85);
+  \foreach \a in {55,90,125}{\draw[figAmber,line width=2.2pt] (\a:1.4) -- (\a:2.0);}
+}}
+% chalk mark: derivation goes on the blackboard
+\newcommand{\boardicon}{\tikz[baseline=-0.5ex,scale=0.075]{
+  \draw[figSlate,line width=2.2pt,fill=figSlate!12] (-1.5,-1.1) rectangle (1.5,1.1);
+  \draw[figSlate,line width=1.8pt] (-0.9,-0.4) .. controls (-0.2,0.6) and (0.3,-0.5) .. (0.95,0.35);
+}}
+
+% source note under a figure
+\newcommand{\srcnote}[1]{{\tiny\itshape\color{figSlate!80}#1}}
+
+\newcommand{\board}[1]{%
+  \begin{flushleft}\small\boardicon\;\textcolor{figSlate}{\textbf{Pizarrón:} #1}\end{flushleft}}
+
+% ---- example box: teal + lightbulb, deliberately unlike everything else
+\newtcolorbox{miniex}[1]{
+  colback=figTeal!6, colframe=figTeal,
+  boxrule=0pt, leftrule=3pt, arc=0pt, outer arc=0pt,
+  left=4pt, right=4pt, top=2.5pt, bottom=2.5pt,
+  fontupper=\small,
+  before upper={\bulbicon\;{\bfseries\color{figTeal}#1}\par\vspace{2pt}}
+}
+
+% ---- logos: TecNM campus Chihuahua (itch_logo.png) y TAMIU (tamiu_logo.pdf)
+\newcommand{\unlogo}[2]{\IfFileExists{#1}{\includegraphics[height=#2]{#1}}{}}
+\newcommand{\amboslogos}[1]{%
+  \unlogo{itch_logo.png}{#1}\hspace{0.35em}%
+  {\color{tamiuSilver}\rule[0.05\dimexpr#1\relax]{0.4pt}{0.9\dimexpr#1\relax}}\hspace{0.45em}%
+  \unlogo{tamiu_logo.pdf}{#1}}
+\newcommand{\tamiulogo}{\amboslogos{16mm}}
+
+% pie de cada lámina: ambos logos a la izquierda, número de lámina a la derecha
+\setbeamertemplate{footline}{%
+  \hbox to\paperwidth{%
+    \hspace{3mm}\raisebox{1.6mm}{\amboslogos{4.2mm}}\hfill
+    \raisebox{2.6mm}{\scriptsize\color{figSlate}\insertframenumber/\inserttotalframenumber}\hspace{4mm}}}
+
+%---------------------------------------------------------------------
+\lstdefinestyle{py}{
+  language=Python,
+  basicstyle=\ttfamily\tiny,
+  keywordstyle=\color{figBlue}\bfseries,
+  commentstyle=\color{figGreen}\itshape,
+  stringstyle=\color{figRose},
+  numbers=none,
+  backgroundcolor=\color{codebg},
+  frame=single,
+  rulecolor=\color{tamiuSilver},
+  framesep=3pt,
+  aboveskip=2pt,belowskip=2pt,
+  breaklines=true,
+  showstringspaces=false,
+  columns=fullflexible,
+  keepspaces=true,
+}
+
+
+%---------------------------------------------------------------------
+%  Module progress bar: \modulebar{1}, \modulebar{2}, \modulebar{3}
+%---------------------------------------------------------------------
+\newcommand{\modulebar}[1]{%
+\begin{center}
+\begin{tikzpicture}[x=1mm,y=1mm]
+  \foreach \i/\name/\col in {%
+      0/{1. Modelo y simulación}/figBlue,
+      1/{2. Seguimiento}/figTeal,
+      2/{3. Lyapunov}/figAmber,
+      3/{4. Aprendizaje por refuerzo}/figRose}{%
+    \pgfmathtruncatemacro{\isactive}{ifthenelse(\i+1==#1,1,0)}%
+    \ifnum\isactive=1
+      \node[draw=\col,fill=\col!16,line width=0.8pt,rounded corners=1pt,
+            minimum width=32mm,minimum height=5.4mm,inner sep=1pt,
+            font=\scriptsize\bfseries,text=\col] at ({\i*33},0) {\name};
+    \else
+      \node[draw=figSlate!30,fill=white,line width=0.5pt,rounded corners=1pt,
+            minimum width=32mm,minimum height=5.4mm,inner sep=1pt,
+            font=\scriptsize,text=figSlate!55] at ({\i*33},0) {\name};
+    \fi}
+\end{tikzpicture}
+\end{center}}
+
+%---------------------------------------------------------------------
+%  \coursetitlepage : title slide with the TAMIU mark, uses \title,
+%  \subtitle, \author and \date set in the session file
+%---------------------------------------------------------------------
+\newcommand{\coursetitlepage}{%
+{\setbeamertemplate{footline}{}
+\begin{frame}[plain]
+\begin{tikzpicture}[remember picture,overlay]
+  \node[anchor=north east] at ($(current page.north east)+(-9mm,-9mm)$) {\tamiulogo};
+\end{tikzpicture}
+\vspace{14mm}
+
+{\color{tamiuMaroon}\rule{22mm}{2.2pt}}
+
+\vspace{4mm}
+{\Huge\bfseries\color{tamiuMaroon}\inserttitle}
+
+\vspace{3mm}
+{\large\color{figSlate}\insertsubtitle}
+
+\vspace{10mm}
+{\color{inkDark}\textbf{\insertauthor}}
+
+\vspace{1.5mm}
+{\small\color{figSlate}Diplomado en Control y Aprendizaje \;$\cdot$\; TecNM campus Chihuahua -- Texas A\&M International University}
+\end{frame}}}
+
+%---------------------------------------------------------------------
+%  \codetag{1.2} : small code icon plus a listing number, so students can
+%  find the same snippet in the course GitHub repository
+%---------------------------------------------------------------------
+\newcommand{\codeicon}{\tikz[baseline=-0.5ex,scale=0.075]{
+  \draw[figBlue,line width=2.2pt,fill=figBlue!8,rounded corners=1.5pt]
+        (-2.1,-1.5) rectangle (2.1,1.5);
+  \draw[figBlue,line width=1.8pt,line cap=round,line join=round]
+        (-0.55,0.75) -- (-1.35,0) -- (-0.55,-0.75);
+  \draw[figBlue,line width=1.8pt,line cap=round,line join=round]
+        ( 0.55,0.75) -- ( 1.35,0) -- ( 0.55,-0.75);
+}}
+\newcommand{\codetag}[1]{%
+  \begin{flushleft}\vspace{-1mm}%
+  {\scriptsize\codeicon\;\textcolor{figBlue}{\textbf{Código #1}}}%
+  \end{flushleft}}
+
+\endinput

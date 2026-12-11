@@ -1,0 +1,747 @@
+%=====================================================================
+%  Diplomado en Control y Aprendizaje (TecNM -- TAMIU)
+%  Sesión 2: Seguimiento de trayectorias y un primer controlador no lineal
+%=====================================================================
+\documentclass[aspectratio=169,10pt]{beamer}
+\usetheme[numbering=fraction,progressbar=none,block=fill]{metropolis}
+\usepackage{prediplo}
+\usepackage{booktabs}
+
+% Liga entre una lámina y el código: la marca es el comentario que hay que
+% buscar en seguimiento_pendulo.py.
+\newcommand{\incode}[2]{%
+  \par\smallskip\noindent
+  \colorbox{codebg}{\parbox{\dimexpr\linewidth-2\fboxsep\relax}{\scriptsize
+    \codeicon\ \textcolor{tamiuMaroon}{\textbf{En \texttt{seguimiento\_pendulo.py}}, marca \texttt{#1}:} #2}}\par}
+
+\title{Control y aprendizaje}
+\subtitle{Sesión 2: Seguimiento de trayectorias y un primer controlador no lineal}
+\author{Dr.\ Gerardo Flores \quad·\quad Dr.\ Abraham E.\ Rodríguez Mata}
+\date{}
+
+\begin{document}
+
+\coursetitlepage
+
+%=====================================================================
+\begin{frame}{Hoy}
+\modulebar{2}
+
+\begin{enumerate}\small
+  \item Regulación contra seguimiento \hfill\emph{sostener un punto, seguir un camino}
+  \item El error de seguimiento y su dinámica
+  \item Un controlador que cancela la no linealidad \hfill\emph{par calculado}
+  \item Lo que ahora puede hacer, y lo que cuesta
+  \item Laboratorio de simulación
+\end{enumerate}
+
+\begin{block}{Objetivos de aprendizaje}
+\begin{itemize}\small
+  \item escribir el error de seguimiento del péndulo y su dinámica;
+  \item construir el controlador de par calculado y explicar cada uno de sus cuatro términos;
+  \item calcular el par que pide a lo largo de un camino, y ver cuándo lo limita el motor;
+  \item predecir el error que deja un modelo equivocado, y conocer las maneras de corregirlo.
+\end{itemize}
+\end{block}
+\end{frame}
+
+%=====================================================================
+\begin{frame}{Antes de empezar: el código}
+	\scriptsize
+
+	Todos los ejemplos y ejercicios de hoy corren desde \textbf{un solo} archivo de Python:
+	\[
+	\texttt{seguimiento\_pendulo.py}
+	\]
+
+	\vspace{1mm}
+	\begin{enumerate}
+		\item Entra al repositorio del curso en GitHub:
+		      \texttt{github.com/gfloresc/diplomado-control-aprendizaje}
+		\item Abre la carpeta \texttt{codigo/} y descarga \texttt{seguimiento\_pendulo.py}.
+		\item Córrelo en tu computadora (o en Colab). Debes ver al péndulo subir desde abajo hasta
+		      arriba, siguiendo a un péndulo ``fantasma'' punteado.
+	\end{enumerate}
+
+	\vspace{2mm}
+	Arriba del archivo hay una lista \texttt{ESCENARIOS}, una entrada por cada ejemplo de las láminas,
+	y una sola línea que cambiar,
+	\[
+	\texttt{ESCENARIO = 'swing\_up'}\quad\longrightarrow\quad\texttt{ESCENARIO = 'hold\_side'}.
+	\]
+
+	\vspace{1mm}
+	La animación muestra el péndulo real (sólido) y el deseado (punteado), y grafica el ángulo,
+	el error y el par contra el tiempo.
+
+	\incode{[PATH] \dots{} [MODEL]}{los recuadros grises de las láminas dicen qué escenario correr y
+	qué líneas mirar. Busca la marca en el archivo.}
+\end{frame}
+
+%=====================================================================
+\begin{frame}{Dónde estamos}
+	\scriptsize
+
+	\textbf{En la Sesión 1} vimos que el péndulo es no lineal: el término $\sin\pend$ rompe la
+	maquinaria lineal. La salida clásica es linealizar alrededor de un equilibrio y diseñar ahí, pero
+	ese diseño solo vale \emph{cerca de un punto}. Subir el péndulo desde abajo pasa por ángulos donde
+	la linealización simplemente está mal.
+
+	\vspace{1.5mm}
+	\textbf{Hoy quitamos ese límite.} En lugar de aproximar el modelo no lineal, lo usamos \emph{tal
+	como es}, dentro del controlador. Construimos el primer controlador de este tipo para el péndulo y lo
+	vemos hacer algo que un diseño lineal no puede: subir el péndulo siguiendo un camino elegido.
+
+	\vspace{1.5mm}
+	En el camino aparecen las dos preguntas que organizan el resto del curso:
+	\begin{itemize}
+		\item qué queremos exactamente que haga el sistema (\textbf{regulación} o \textbf{seguimiento}), y
+		\item cómo sabemos que lo hará, cuando las ecuaciones ya no son lineales
+		      (\textbf{Lyapunov}, siguiente sesión).
+	\end{itemize}
+\end{frame}
+
+%=====================================================================
+\begin{frame}{Regulación contra seguimiento}
+	\scriptsize
+
+	\begin{center}
+	\includegraphics[width=0.62\linewidth]{fig5_regtrack.pdf}
+	\end{center}
+	\vspace{-1mm}
+
+	\begin{columns}[T,onlytextwidth]
+		\column{0.48\textwidth}
+		\textbf{Regulación:} llevar el estado a un objetivo \emph{constante} y mantenerlo ahí.
+		El ángulo deseado es un número, \(\pend_d=\pi\).
+		Ejemplos: sostener el péndulo arriba, un dron en vuelo estacionario.
+
+		\column{0.48\textwidth}
+		\textbf{Seguimiento:} hacer que el estado \emph{siga} un objetivo que se mueve en el tiempo. El
+		ángulo deseado es una función \(\pend_d(t)\), la \textbf{trayectoria de referencia} o camino,
+		con sus derivadas \(\dot\pend_d\), \(\ddot\pend_d\). Ejemplo: un brazo que traza una soldadura.
+	\end{columns}
+
+	\vspace{1mm}
+	La regulación es seguimiento con \(\dot\pend_d=\ddot\pend_d=0\): planteamos siempre el
+	seguimiento, y la regulación sale como caso particular.
+
+	\incode{[PATH]}{\texttt{path(t)} regresa \(\pend_d,\dot\pend_d,\ddot\pend_d\). Corre
+	\texttt{'hold\_top'} (regulación) y \texttt{'sine'} (seguimiento).}
+\end{frame}
+
+%=====================================================================
+\begin{frame}{El error de seguimiento}
+	\scriptsize
+
+	\begin{columns}[T,onlytextwidth]
+	\column{0.60\textwidth}
+	Todo el diseño de control gira alrededor de una señal, el \textbf{error de seguimiento}:
+	\[
+	e(t)=\pend(t)-\pend_d(t),
+	\qquad
+	\dot e=\dot\pend-\dot\pend_d,
+	\qquad
+	\ddot e=\ddot\pend-\ddot\pend_d .
+	\]
+	\(e\) es \emph{dónde estamos menos dónde deberíamos estar}. La meta del controlador, en regulación
+	y en seguimiento, es simplemente \(e(t)\to0\).
+
+	\column{0.37\textwidth}
+	\centering
+	\vspace{1.5mm}
+	\begin{tikzpicture}[>={Stealth[round]},thick,scale=0.85]
+		\draw[figSlate,line width=1.4pt] (-0.7,0) -- (0.7,0);
+		\fill[figSlate] (0,0) circle (1.6pt);
+		\draw[dotted,figSlate!60,line width=0.6pt] (0,0) -- (0,-2.1);
+		\draw[dashed,figSlate,line width=1.4pt] (0,0) -- (1.488,-1.181);
+		\draw[dashed,figSlate,fill=white,line width=1pt] (1.488,-1.181) circle (4pt);
+		\node[figSlate,font=\scriptsize,anchor=west] at (1.62,-1.12) {deseado \(\pend_d\)};
+		\draw[figBlue,line width=2pt] (0,0) -- (0.826,-1.711);
+		\fill[figBlue] (0.826,-1.711) circle (4.5pt);
+		\node[figBlue,font=\scriptsize,anchor=north] at (0.86,-1.86) {real \(\pend\)};
+		\draw[->,figRose,line width=1pt] (1.058,-0.839) arc (-38.4:-64.2:1.35);
+		\node[figRose,font=\scriptsize] at (0.62,-0.80) {\(e\)};
+	\end{tikzpicture}
+
+	{\tiny\color{figSlate} aquí el péndulo va atrás del camino:\\ \(\pend<\pend_d\), así que \(e<0\)}
+	\end{columns}
+
+	\vspace{1mm}
+	Una observación que ahorra confusiones: \(\dot e\) \emph{no} es la velocidad del péndulo. Si el
+	péndulo está quieto mientras el objetivo se mueve, \(\dot e=-\dot\pend_d\neq0\): nos estamos
+	quedando atrás.
+
+	\vspace{1mm}
+	\textbf{El plan de todo controlador de este curso:} escribir la ecuación diferencial que obedece
+	\(e\), y luego elegir \(u\) para que esa ecuación lleve \(e\) a cero. La planta está dada; la ecuación
+	del error es \emph{nuestra} para darle forma.
+
+	\incode{[ERR]}{dos líneas de \texttt{controller()}: \texttt{e = th - thd} y
+	\texttt{e\_dot = om - thd\_dot}.}
+\end{frame}
+
+%=====================================================================
+\begin{frame}{Paso 1: la ecuación que obedece el error}
+	\scriptsize
+
+	Partimos del péndulo de la Sesión 1, con la masa real y el par del motor \(u\):
+	\[
+	m\ell^2\,\ddot\pend=-mg\ell\sin\pend-b\,\dot\pend+u .
+	\]
+
+	Queremos una ecuación cuya incógnita sea \(e\), no \(\pend\). El camino \(\pend_d(t)\) es una
+	función conocida del tiempo, así que escribimos el péndulo en términos del error:
+	\[
+	\pend=e+\pend_d,\qquad \dot\pend=\dot e+\dot\pend_d,\qquad \ddot\pend=\ddot e+\ddot\pend_d .
+	\]
+
+	Sustituimos las tres en la ecuación del péndulo y pasamos \(m\ell^2\ddot\pend_d\) a la derecha:
+	\[
+	\boxed{\;m\ell^2\,\ddot e=-mg\ell\sin(e+\pend_d)-b\,(\dot e+\dot\pend_d)-m\ell^2\,\ddot\pend_d+u\;}
+	\]
+
+	Esta es la \textbf{dinámica del error}: su estado es \((e,\dot e)\); lo demás es la entrada \(u\) o
+	una señal conocida del camino. El lado derecho son cuatro pares que actúan sobre el error:
+	\begin{itemize}
+		\item \(-mg\ell\sin(e+\pend_d)\): la gravedad, que depende de dónde está el péndulo, el camino más
+		      el error;
+		\item \(-b\,(\dot e+\dot\pend_d)\): la fricción;
+		\item \(-m\ell^2\,\ddot\pend_d\): el par que el \emph{camino} exige para acelerar al péndulo sobre
+		      él (cero en regulación);
+		\item \(u\): el nuestro.
+	\end{itemize}
+
+	Como \(\pend_d(t)\) está dentro del seno, la dinámica del error de un problema de seguimiento
+	\emph{cambia con el tiempo}, aunque el péndulo no.
+\end{frame}
+
+%---------------------------------------------------------------------
+\begin{frame}{Ejercicio 1: el balanceo más barato}
+	\small
+
+	El péndulo debe oscilar alrededor de la posición de abajo según \(\pend_d(t)=A\sin\omega t\), con
+	una amplitud pequeña \(A=\SI{0.2}{rad}\).
+
+	\begin{enumerate}
+		\item Encuentra el par que mantiene \(e\equiv0\). Usando \(\sin(A\sin\omega t)\approx A\sin\omega t\),
+		      muestra que es
+		      \(u=A\big(mg\ell-m\ell^2\omega^2\big)\sin\omega t+bA\omega\cos\omega t\).
+		\item ¿A qué frecuencia se cancela el término de gravedad e inercia? ¿Qué es esa frecuencia,
+		      físicamente?
+		\item Ahora oscila alrededor de la posición de \emph{arriba}. Antes de calcular: ¿la gravedad
+		      regresa al péndulo hacia el centro, o lo aleja? Úsalo para predecir si existe una frecuencia
+		      barata, y luego compruébalo.
+	\end{enumerate}
+
+	\vspace{2mm}
+	\textbf{Pista.} \(e\equiv0\) implica también \(\dot e=\ddot e=0\). Alrededor de arriba,
+	\(\sin(\pi+x)=-\sin x\).
+
+	\incode{[PATH]}{corre \texttt{'swing\_slow'} (\(\omega=2\)), \texttt{'swing\_natural'},
+	\texttt{'swing\_fast10'} (\(\omega=10\)) y \texttt{'swing\_top'}. Empiezan sobre el camino, así que
+	el par máximo que imprimen es el par del propio camino.}
+\end{frame}
+
+%---------------------------------------------------------------------
+\begin{frame}{Ejercicio 1: solución}
+	\small
+
+	Paso 1. Con \(e=\dot e=\ddot e=0\) la ecuación del recuadro da
+	\(u=m\ell^2\ddot\pend_d+b\dot\pend_d+mg\ell\sin\pend_d\). Al sustituir
+	\(\dot\pend_d=A\omega\cos\omega t\), \(\ddot\pend_d=-A\omega^2\sin\omega t\) sale la fórmula.
+	Guarda este par: el controlador de las siguientes láminas se construye a partir de él.
+
+	\vspace{1mm}
+	Paso 2. El término en \(\sin\) es una pelea entre la gravedad (\(mg\ell\)) y la inercia
+	(\(m\ell^2\omega^2\)). Se anula en \(\omega=\sqrt{g/\ell}=\SI{5.72}{rad/s}\), la
+	\textbf{frecuencia natural} del péndulo colgando. Ahí la gravedad sola produce la aceleración que pide
+	el camino, y el motor solo paga la fricción: \SI{0.057}{N.m}, contra \SI{0.26}{N.m} con \(\omega=2\) y
+	\SI{0.62}{N.m} con \(\omega=10\). Es empujar un columpio a su propio ritmo.
+
+	\vspace{1mm}
+	Paso 3. Alrededor de arriba el término de gravedad cambia de signo: el término en \(\sin\) se vuelve
+	\(-A\big(mg\ell+m\ell^2\omega^2\big)\), y nunca es cero. Allá arriba la gravedad aleja al péndulo en
+	lugar de regresarlo, así que el motor tiene que pelear contra ella a cualquier frecuencia.
+
+	\vspace{1mm}
+	\textbf{Lección.} Un buen camino trabaja \emph{con} la dinámica de la planta, no contra ella.
+\end{frame}
+
+%---------------------------------------------------------------------
+\begin{frame}{Paso 2: cancelar lo que conocemos, y agregar lo que queremos}
+	\scriptsize
+
+	El Ejercicio 1 encontró el par que mantiene \(e=0\) una vez sobre el camino; pero el péndulo empieza
+	fuera de él, así que necesitamos más. \emph{Elegimos \(u\) para cancelar los tres pares conocidos, y
+	agregamos un cuarto que diseñamos nosotros.}
+
+	Paso 2a. Cancelar. Metemos en \(u\) exactamente lo opuesto a la gravedad, la fricción y el par del
+	camino:
+	\[
+	u=mg\ell\sin(e+\pend_d)+b\,(\dot e+\dot\pend_d)+m\ell^2\,\ddot\pend_d+(\dots) .
+	\]
+	Al sustituir en la ecuación del recuadro, esos tres pares se cancelan y solo queda
+	\(m\ell^2\ddot e=(\dots)\).
+
+	Paso 2b. Agregar. Ahora el error se comporta como una masa libre, \(m\ell^2\ddot e=(\dots)\). Para que
+	una masa libre se detenga le ponemos un resorte y un amortiguador sobre el error,
+	\[
+	(\dots)=m\ell^2\,\big(-k_p\,e-k_d\,\dot e\big).
+	\]
+
+	La siguiente lámina junta el resultado.
+\end{frame}
+
+%---------------------------------------------------------------------
+\begin{frame}{Paso 2 (continuación): el controlador y su ecuación del error}
+	\small
+
+	Paso 2c. Juntamos. El controlador y la ecuación del error que produce son
+	\[
+	\boxed{\;u=mg\ell\sin(e+\pend_d)+b\,(\dot e+\dot\pend_d)+m\ell^2\,\big(\ddot\pend_d-k_d\,\dot e-k_p\,e\big)\;}
+	\]
+	Compruébalo: pon esta \(u\) en la dinámica del error del Paso 1. La gravedad, la fricción y el par
+	del camino se cancelan término a término, y al dividir lo que queda entre \(m\ell^2\):
+	\[
+	\boxed{\;\ddot e+k_d\,\dot e+k_p\,e=0\;}
+	\]
+	\textbf{No se hizo ninguna aproximación.} La ecuación del error es lineal para \emph{cualquier}
+	ángulo, no solo cerca de un punto; con \(k_p,k_d>0\) sus eigenvalores tienen parte real negativa,
+	así que \(e\to0\) desde cualquier inicio. Ganancias más grandes hacen que \(e\) muera más rápido,
+	pero piden más par para el mismo error. Hoy usamos \(k_p=16\), \(k_d=8\).
+
+	\vspace{1mm}
+	\incode{[CT]}{la última línea de \texttt{controller()}; \texttt{v} es el corchete
+	\(\ddot\pend_d-k_d\dot e-k_p e\).}
+\end{frame}
+
+%---------------------------------------------------------------------
+\begin{frame}{Cómo leer el controlador}
+	\scriptsize
+
+	\[
+	u=\underbrace{mg\ell\sin(e+\pend_d)}_{\text{1. gravedad}}
+	+\underbrace{b\,(\dot e+\dot\pend_d)}_{\text{2. fricción}}
+	+\underbrace{m\ell^2\,\ddot\pend_d}_{\text{3. prealimentación}}
+	+\underbrace{m\ell^2\,(-k_d\,\dot e-k_p\,e)}_{\text{4. retroalimentación}}
+	\]
+
+	\begin{enumerate}
+		\item \textbf{Compensación de gravedad.} Lo que la gravedad le hace al péndulo, el motor lo
+		      deshace. Sostenido horizontal, en \(\pend=\pi/2\), aporta exactamente
+		      \(mg\ell=\SI{1.47}{N.m}\); arriba o abajo no aporta nada, porque ahí la gravedad no tiene
+		      brazo de palanca.
+		\item \textbf{Compensación de fricción.} La misma idea, para la fricción.
+		\item \textbf{Prealimentación.} El par necesario para acelerar sobre el camino, aplicado
+		      \emph{antes} de que aparezca un error. En regulación es cero.
+		\item \textbf{Retroalimentación.} Un PD que actúa sobre el \emph{error}, escalado por la inercia
+		      \(m\ell^2\). Es el único término que reacciona a una equivocación.
+	\end{enumerate}
+
+	\vspace{1mm}
+	Los términos 1 a 3 son el modelo, calculados con \(\pend\), \(\dot\pend\) medidos y el camino; el
+	término 4 es la corrección. De ahí el nombre de \textbf{par calculado}. En los libros de robótica
+	también se le llama \textbf{linealización por retroalimentación}: la retroalimentación volvió lineal la
+	ecuación del error.
+
+	\textbf{Lo que necesita:} el modelo (\(m\), \(\ell\), \(b\)), el estado completo y el camino con sus
+	dos derivadas. Cada uno es un posible punto débil; el primero lo probamos más adelante.
+\end{frame}
+
+%=====================================================================
+\begin{frame}{Dónde vamos: el controlador de par calculado}
+	\small
+
+	Todo lo anterior cabe en una lámina. Regresa a ella cuando te pierdas.
+
+	\vspace{2mm}
+	\begin{enumerate}
+		\item \textbf{La meta.} Hacer que el error de seguimiento \(e=\pend-\pend_d\) vaya a cero.
+		\item \textbf{La dinámica del error} (Paso 1):
+		      \(m\ell^2\ddot e=-mg\ell\sin(e+\pend_d)-b(\dot e+\dot\pend_d)-m\ell^2\ddot\pend_d+u\).
+		\item \textbf{El controlador} (Paso 2): cancelar los tres pares conocidos, y agregar un PD sobre el
+		      error,
+		      \[
+		      u=mg\ell\sin(e+\pend_d)+b(\dot e+\dot\pend_d)+m\ell^2\big(\ddot\pend_d-k_d\dot e-k_p e\big).
+		      \]
+		\item \textbf{El resultado:} \(\ddot e+k_d\dot e+k_p e=0\) en cualquier ángulo, así que \(e\to0\)
+		      para cualquier \(k_p,k_d>0\). Usamos \(k_p=16\), \(k_d=8\).
+		\item \textbf{El precio:} necesita el modelo, el estado completo, un camino suave y un motor capaz
+		      de aportar lo que cancela.
+	\end{enumerate}
+
+	\vspace{2mm}
+	El resto de la sesión pone a prueba el punto 4 en una tarea difícil, y luego el precio del punto 5.
+\end{frame}
+
+%=====================================================================
+\begin{frame}{Pregunta: ¿ya podemos subirlo?}
+	\scriptsize
+
+	Planteemos subir el péndulo como un problema de \emph{seguimiento}: diseñamos un camino de \(0\) a
+	\(\pi\) y lo seguimos.
+
+	\vspace{1mm}
+	\textbf{El camino.} Queremos que empiece y termine en reposo, sin saltos en la velocidad. Medio coseno
+	hace eso:
+	\[
+	\pend_d(t)=\frac{\pi}{2}\Big(1-\cos\frac{\pi t}{T}\Big),\qquad 0\le t\le T,
+	\qquad\text{y después }\pend_d=\pi .
+	\]
+	Sus derivadas, que el controlador necesita:
+	\[
+	\dot\pend_d=\frac{\pi}{2}\,\frac{\pi}{T}\,\sin\frac{\pi t}{T},
+	\qquad
+	\ddot\pend_d=\frac{\pi}{2}\Big(\frac{\pi}{T}\Big)^2\cos\frac{\pi t}{T}.
+	\]
+	En \(t=0\) y \(t=T\) la velocidad es cero; la velocidad máxima, \(\frac{\pi}{2}\frac{\pi}{T}\), se
+	alcanza a la mitad, cuando el péndulo está horizontal. Tomamos \(T=\SI{3}{s}\): velocidad máxima
+	\SI{1.64}{rad/s}.
+
+	\vspace{1mm}
+	\textbf{La prueba.} Péndulo colgando en reposo, par calculado con \(k_p=16\), \(k_d=8\), límite del
+	motor \SI{3}{N.m}. Para comparar corremos también un \emph{PD con prealimentación de aceleración}: el
+	mismo corchete, pero sin compensar gravedad ni fricción (le decimos ``PD'' para abreviar):
+	\[
+	u_{\text{PD}}=m\ell^2\big(\ddot\pend_d-k_d\dot e-k_p e\big).
+	\]
+
+	\incode{[PATH]}{la rama \texttt{'swing'} de \texttt{path()}. Corre \texttt{'swing\_up'},
+	luego \texttt{'swing\_up\_pd'} y \texttt{'swing\_up\_pd\_high'}.}
+\end{frame}
+
+%---------------------------------------------------------------------
+\begin{frame}{Qué pasa}
+	\scriptsize
+
+	\begin{center}
+	\includegraphics[width=0.72\linewidth]{fig5_swing.pdf}
+	\end{center}
+	\vspace{-1mm}
+
+	\begin{itemize}
+		\item \textbf{Par calculado} (verde): el ángulo real queda encima del camino punteado desde el
+		      principio, porque el péndulo empieza donde empieza el camino (en reposo en \(0\)); el error
+		      nunca pasa de \SI{0.001}{rad}. El par llega a \SI{1.55}{N.m} cuando el péndulo está
+		      horizontal, y cae a cero arriba, donde la gravedad no tiene brazo de palanca.
+		\item \textbf{PD + prealimentación, \(k_p=16\)} (gris): se atora en \SI{1.22}{rad}. Su resorte
+		      es \(m\ell^2k_p=\SI{0.72}{N.m/rad}\), menor que \(mg\ell=1.47\): ni siquiera puede sostener
+		      el péndulo, mucho menos subirlo.
+		\item \textbf{PD + prealimentación, \(k_p=64\), \(k_d=16\)} (rosa): el resorte ahora es
+		      \SI{2.88}{N.m/rad}, así que sí sube, pero hasta \SI{0.52}{rad} atrás del camino.
+	\end{itemize}
+
+	El PD pelea contra la gravedad con un resorte; el par calculado sacó a la gravedad del problema.
+\end{frame}
+
+%---------------------------------------------------------------------
+\begin{frame}{Ejercicio 2: ¿por qué no una línea recta?}
+	\small
+
+	El camino más simple de \(0\) a \(\pi\) en \(T\) segundos es una recta,
+	\(\pend_d=\pi t/T\), y luego \(\pend_d=\pi\). ¿Por qué usamos medio coseno?
+
+	\begin{enumerate}
+		\item Dibuja \(\pend_d\), \(\dot\pend_d\) y \(\ddot\pend_d\) para la recta. ¿Qué pasa en
+		      \(t=0\) y en \(t=T\)?
+		\item ¿Qué par mantendría \(e\equiv0\) en esos dos instantes? ¿Qué hace en cambio el péndulo real?
+		\item ¿Qué propiedad debe tener un camino para que se pueda seguir? ¿La tiene el medio coseno?
+	\end{enumerate}
+
+	\incode{[PATH]}{la rama \texttt{'ramp'} de \texttt{path()}. Corre \texttt{'ramp\_up'} y compara su
+	error con el de \texttt{'swing\_up'}.}
+\end{frame}
+
+%---------------------------------------------------------------------
+\begin{frame}{Ejercicio 2: solución}
+	\small
+
+	Paso 1. La velocidad \(\dot\pend_d\) es \(0\), salta a \(\pi/T\) y luego regresa de golpe a \(0\).
+	Un cambio instantáneo de velocidad significa una aceleración infinita: matemáticamente, un impulso.
+	Un motor real solo puede aproximarlo con una aceleración muy grande pero finita, durante muy poco
+	tiempo.
+
+	\vspace{1mm}
+	Paso 2. Mantener \(e\equiv0\) exige \(u=m\ell^2\ddot\pend_d+\dots\): un par \emph{infinito} en
+	\(t=0\) y \(t=T\). Ningún motor lo tiene, así que el péndulo no puede saltar a esa velocidad: se
+	queda atrás al principio (\SI{-0.096}{rad}) y se pasa de arriba (\SI{+0.10}{rad}), cien veces el
+	error del medio coseno (\SI{0.001}{rad}).
+
+	\vspace{1mm}
+	Paso 3. La velocidad del camino debe ser continua, sin saltos, y su aceleración \(\ddot\pend_d\)
+	debe estar acotada, para que el par sea finito. Además debe empezar y terminar con la velocidad que
+	el péndulo de verdad tiene: cero. El medio coseno cumple las tres cosas.
+
+	\vspace{1mm}
+	\textbf{Lección.} El camino es parte del diseño. Un controlador solo puede seguir un camino que el
+	motor pueda producir, y elegirlo bien vale a menudo más que ajustar ganancias.
+\end{frame}
+
+%---------------------------------------------------------------------
+\begin{frame}{El límite del motor}
+	\scriptsize
+
+	\begin{center}
+	\includegraphics[width=0.8\linewidth]{fig5_limited.pdf}
+	\end{center}
+	\vspace{-1mm}
+
+	Con \(u_{\max}=\SI{1.2}{N.m}\) el par toca el límite antes de la horizontal y se queda ahí. El
+	péndulo no puede pasar y se regresa. Termina en reposo en \SI{0.954}{rad}, donde
+	\(mg\ell\sin\pend=u_{\max}\): \(\pend=\arcsin(1.2/1.4715)\). Con el motor pegado a su límite, el
+	controlador ya no importa; solo importa el límite.
+
+	\incode{[CT]}{corre \texttt{'swing\_limited'}; compara con \texttt{'swing\_fast'}
+	(\(T=\SI{1}{s}\), límite \SI{3}{N.m}), que sí funciona y llega a \SI{1.78}{N.m}.}
+\end{frame}
+
+%---------------------------------------------------------------------
+\begin{frame}{El límite del motor: la lección}
+	\scriptsize
+
+	\begin{miniex}{Ningún controlador le gana a un motor débil}
+		El par calculado cancela la gravedad \emph{solo si el motor puede aportarla}. Para
+		\emph{sostener} el péndulo horizontal hace falta \(u_{\max}\ge mg\ell\); una desigualdad estricta
+		deja margen para la retroalimentación. Pasar por la horizontal sobre nuestro camino pide un poco
+		más: ahí \(\ddot\pend_d=0\), así que \(u=mg\ell+b\dot\pend_d\). Un camino más rápido no baja este
+		número y aumenta el arranque y el frenado.
+	\end{miniex}
+
+	\vspace{1.5mm}
+	Compara las dos partes del controlador: los términos del modelo son par \emph{obligatorio}, fijado
+	por la física y el camino; el término de retroalimentación es par \emph{extra}, fijado por nuestras
+	ganancias. El motor debe cubrir el primero con margen para el segundo. Hay que revisarlo antes de
+	elegir el camino y las ganancias, no después.
+
+	\vspace{1.5mm}
+	Un motor débil \emph{sí} puede subir el péndulo, pero no por un camino lento: tiene que balancearlo de
+	un lado a otro, agregando un poco de energía cada vez, como quien empuja a un niño en un columpio. Esa
+	idea necesita la energía del péndulo, que es justo donde empieza la Sesión 3. Y en la Sesión 4 veremos
+	que una política aprendida descubre sola ese mismo truco.
+\end{frame}
+
+%=====================================================================
+\begin{frame}{Pregunta: ¿y si el modelo está mal?}
+	\scriptsize
+
+	El controlador usa la masa que \emph{cree}, digamos \(\hat m\). El péndulo real tiene masa \(m\).
+	Tomemos \(\hat m=\SI{0.5}{kg}\) y \(m=\SI{0.6}{kg}\): \SI{20}{\percent} más pesado. Le pedimos al
+	controlador sostener el péndulo horizontal, \(\pend_d=\pi/2\), donde la gravedad pesa más.
+
+	\vspace{1mm}
+	\textbf{Qué falla.} El controlador aporta \(\hat m g\ell\sin(e+\pend_d)\) pero la gravedad jala con
+	\(mg\ell\sin(e+\pend_d)\). La cancelación deja un residuo
+	\[
+	(\hat m-m)\,g\ell\sin(e+\pend_d) ,
+	\]
+	un par que el controlador no conoce: una \emph{perturbación}.
+
+	\vspace{1mm}
+	\textbf{El error que queda.} En reposo, y con un objetivo fijo, \(\dot e=\ddot e=0\). Igualando el
+	par del controlador con el de la gravedad real:
+	\[
+	\hat m\ell^2k_p\,e_{ss}=(\hat m-m)\,g\ell\sin(e_{ss}+\pend_d)
+	\quad\Longrightarrow\quad
+	\boxed{\;e_{ss}\approx\frac{(\hat m-m)\,g\sin\pend_d}{\hat m\,\ell\,k_p}\;}
+	\]
+	(\(e_{ss}\) aparece en ambos lados; para un error pequeño, \(\sin(e_{ss}+\pend_d)\approx\sin\pend_d\).)
+
+	\incode{[MODEL]}{\texttt{M\_MODEL} es \(\hat m\), que usa \texttt{controller()};
+	\texttt{M\_REAL} es \(m\), que usa \texttt{plant()}. Corre \texttt{'heavy'}.}
+\end{frame}
+
+%---------------------------------------------------------------------
+\begin{frame}{Lo que muestra la simulación}
+	\scriptsize
+
+	\begin{columns}[T,onlytextwidth]
+		\column{0.48\textwidth}
+
+		Sosteniendo \(\pend_d=\pi/2\) con un péndulo \SI{20}{\percent} más pesado que el modelo
+		(\(\hat m=0.5\), \(m=0.6\)):
+
+		\begin{itemize}
+			\item \(k_p=16\): la fórmula predice
+			      \(e_{ss}\approx\frac{(0.5-0.6)\times9.81}{0.5\times0.3\times16}=\SI{-0.41}{rad}\); la
+			      simulación da \SI{-0.38}{rad}, la solución exacta de la relación de arriba. El péndulo
+			      cuelga unos \(22^\circ\) bajo la horizontal: el controlador cree que el péndulo es más
+			      ligero y aporta muy poco par.
+			\item \(k_p=64\): cuatro veces más rígido, error cuatro veces menor, \SI{-0.10}{rad}.
+			\item \(k_p=16\) con acción integral: el error se va a cero.
+		\end{itemize}
+
+		\column{0.48\textwidth}
+
+		\includegraphics[width=\linewidth]{fig5_heavy.pdf}
+
+		\incode{[MODEL]}{corre \texttt{'heavy'}, \texttt{'heavy\_high\_k'} y
+		\texttt{'heavy\_integral'}.}
+	\end{columns}
+\end{frame}
+
+%---------------------------------------------------------------------
+\begin{frame}{Tres arreglos, y una cuarta idea}
+	\scriptsize
+
+	La fórmula del error dice qué ayuda:
+	\[
+	e_{ss}\approx\frac{(\hat m-m)\,g\sin\pend_d}{\hat m\,\ell\,k_p}.
+	\]
+
+	\begin{enumerate}
+		\item \textbf{Un mejor modelo.} Reducir \(\hat m-m\): medir la masa. Barato cuando se puede,
+		      imposible cuando la carga cambia (un robot que levanta objetos distintos).
+		\item \textbf{Una retroalimentación más rígida.} Subir \(k_p\): \(k_p=64\) bajó el error de 0.38 a
+		      \SI{0.10}{rad}, pero el par tocó el límite de \SI{3}{N.m} en el camino
+		      (\texttt{'heavy\_high\_k'}), y ganancias altas amplifican el ruido del sensor.
+		\item \textbf{Acción integral.} Agregar \(-k_i z\) al corchete, con \(z=\int e\,dt\): el error se va
+		      a cero (curva verde, \texttt{'heavy\_integral'}).
+	\end{enumerate}
+
+	\vspace{1mm}
+	Las tres son respuestas válidas de ingeniería. Cuando los parámetros son desconocidos o cambian
+	durante la operación, una cuarta idea es \emph{estimarlos} en línea y actualizar el controlador
+	mientras corre: el \textbf{control adaptable}. Y una quinta, muy distinta, es no usar el modelo
+	en absoluto y \emph{aprender} el controlador con datos: la Sesión 4.
+
+	\vspace{1mm}
+	\textbf{Seguimiento con un modelo equivocado.} En el camino de subida, el péndulo \SI{20}{\percent} más
+	pesado de todos modos llega arriba, con hasta \SI{0.37}{rad} de error en el camino
+	(\texttt{'heavy\_swing'}).
+\end{frame}
+
+%=====================================================================
+\begin{frame}{Por qué necesitamos una herramienta nueva: siguiente sesión}
+	\scriptsize
+
+	Con el modelo perfecto, la ecuación del error era lineal, \(\ddot e+k_d\dot e+k_p e=0\), y los
+	eigenvalores nos decían que \(e\to0\). Con una masa equivocada (fricción conocida), al meter el
+	controlador en la dinámica real del error y dividir entre \(m\ell^2\):
+	\[
+	\boxed{\;\ddot e+\frac{\hat m}{m}\,k_d\,\dot e+\frac{\hat m}{m}\,k_p\,e
+	=\frac{\hat m-m}{m}\Big[\frac{g}{\ell}\sin(e+\pend_d)+\ddot\pend_d\Big]\;}
+	\]
+	El lado derecho depende de \(e\) a través de un seno: la dinámica del error es \textbf{no lineal
+	otra vez}. Hoy nos conformamos con simularla.
+
+	\vspace{2mm}
+	La siguiente sesión contesta ``¿\(e\to0\)?'' para ecuaciones así \emph{sin} simular cada caso. La
+	herramienta es una \textbf{energía} para el error,
+	\[
+	V=\tfrac12\,\dot e^{2}+\tfrac12\,k_p\,e^{2}.
+	\]
+	Con el modelo perfecto, a lo largo de \(\ddot e=-k_d\dot e-k_p e\),
+	\[
+	\dot V=\dot e\,\ddot e+k_p\,e\,\dot e=-k_d\,\dot e^{2}\le0 :
+	\]
+	la energía nunca crece. Eso solo no demuestra que \(e\to0\): \(\dot V\) es cero siempre que
+	\(\dot e=0\), aunque \(e\neq0\). Un argumento más (el de LaSalle) cierra el hueco. Ese es el
+	\textbf{método de Lyapunov}, la siguiente sesión.
+\end{frame}
+
+%=====================================================================
+\begin{frame}[fragile]{Laboratorio 2: corre tu propio escenario}
+	\scriptsize
+
+	Al final de \texttt{ESCENARIOS} en \texttt{seguimiento\_pendulo.py}, agrega una línea por caso, por
+	ejemplo
+
+\begin{lstlisting}[style=py,basicstyle=\ttfamily\scriptsize]
+    'A1_T2':     dict(path='swing', T=2.0),
+    'B1_m055':   dict(path='hold', target=np.pi/2, m=0.55),
+\end{lstlisting}
+
+	\vspace{-1mm}
+	pon \texttt{ESCENARIO} con ese nombre y córrelo. Cada corrida imprime el error máximo, el error final
+	y el par máximo, guarda las gráficas en \texttt{<nombre>.png} y muestra la animación.
+
+	\vspace{1mm}
+	\begin{center}
+	\begin{tabular}{llll}
+		\toprule
+		Clave & Significado & Por omisión & Dónde en las láminas \\
+		\midrule
+		\texttt{path}, \texttt{target} & \texttt{'hold'}, \texttt{'sine'}, \texttt{'swing'}, \texttt{'ramp'}, \texttt{'spin'}; ángulo a sostener & \texttt{'swing'}, \(\pi\) & regulación y seguimiento \\
+		\texttt{T} & duración de la subida [s] & 3 & el camino \\
+		\texttt{law} & \texttt{'ct'} par calculado o \texttt{'pd'} PD + prealimentación & \texttt{'ct'} & qué pasa \\
+		\texttt{kp}, \texttt{kd} & ganancias de la ecuación del error & 16, 8 & el controlador \\
+		\texttt{m} & masa real [kg]; el controlador siempre cree 0.5 & 0.5 & modelo equivocado \\
+		\texttt{ki} & ganancia integral & 0 & tres arreglos \\
+		\texttt{umax} & límite del motor [N\(\cdot\)m] & 3 & el límite del motor \\
+		\bottomrule
+	\end{tabular}
+	\end{center}
+\end{frame}
+
+%---------------------------------------------------------------------
+\begin{frame}{Laboratorio 2: qué hacer}
+	\scriptsize
+
+	\textbf{Parte A: el camino y el par}
+	\begin{enumerate}
+		\item Corre la subida con \(T=3,\ 2,\ 1,\ 0.5\) s. Tabla: \(T\), velocidad máxima
+		      \(\frac{\pi}{2}\frac{\pi}{T}\) y el par máximo impreso. ¿Crece el máximo? Explica, con los
+		      cuatro términos del controlador, cuál término está creciendo.
+		\item Con \(T=3\) s, corre \texttt{umax} \(=3,\ 1.6,\ 1.5,\ 1.2\). Para cada límite, di si el
+		      péndulo \emph{llega} arriba y si \emph{sigue} el camino con precisión (error máximo impreso).
+		      Compara con el par más grande que pide el camino,
+		      \(mg\ell+b\,\dot\pend_{d,\max}=\SI{1.55}{N.m}\). Llegar arriba y seguir el camino no son lo
+		      mismo.
+	\end{enumerate}
+
+	\vspace{1.5mm}
+	\textbf{Parte B: el modelo equivocado}
+	\begin{enumerate}\setcounter{enumi}{2}
+		\item Sostén \(\pend_d=\pi/2\) con \(m=0.45,\ 0.5,\ 0.55,\ 0.6\) kg. Tabla: error final impreso
+		      junto a la fórmula \(e_{ss}=(\hat m-m)\,g\sin\pend_d/(\hat m\ell k_p)\). ¿Qué signo da un
+		      péndulo \emph{más ligero}, y por qué?
+		\item Repite \(m=0.6\) con \texttt{kp} \(=16,\ 36,\ 64\). ¿El error sigue a \(1/k_p\)?
+		\item Repite \(m=0.6\), \texttt{kp} \(=16\), con \texttt{ki} \(=5,\ 20,\ 60\). ¿Cuál te quedarías?
+		      (Una o dos oraciones, con las imágenes.)
+		\item Sostén \(\pend_d=\pi\) (arriba) con \(m=0.6\). Explica en dos oraciones por qué aquí el
+		      error final es prácticamente cero y en \(\pi/2\) no.
+	\end{enumerate}
+
+	\vspace{1.5mm}
+	Cada respuesta es una tabla, un número impreso, una imagen que guarda el programa, o una o dos
+	oraciones. No hace falta escribir código nuevo.
+\end{frame}
+
+%=====================================================================
+\begin{frame}{Cierre y siguiente sesión}
+	\scriptsize
+
+	\begin{columns}[T,onlytextwidth]
+
+		\column{0.48\textwidth}
+
+		Hoy
+		\begin{itemize}
+			\item la regulación sostiene un punto, el seguimiento sigue \(\pend_d(t)\); el error
+			      \(e=\pend-\pend_d\) es la señal con la que trabaja todo controlador;
+			\item el error obedece \(m\ell^2\ddot e=-mg\ell\sin(e+\pend_d)-b(\dot e+\dot\pend_d)-m\ell^2\ddot\pend_d+u\);
+			\item el par calculado cancela los términos conocidos y agrega un PD sobre el error:
+			      \(\ddot e+k_d\dot e+k_p e=0\) en cualquier ángulo, sin linealizar;
+			\item sube el péndulo por un camino lento, si el motor puede aportar \(mg\ell\);
+			\item una masa equivocada deja un error \(e_{ss}\approx(\hat m-m)g\sin\pend_d/(\hat m\ell k_p)\).
+		\end{itemize}
+
+		\column{0.48\textwidth}
+
+		Siguiente sesión: Lyapunov
+		\begin{itemize}
+			\item una energía para el error, \(\dot V\le0\), y el argumento de LaSalle para \(e\to0\);
+			\item la propia energía del péndulo como primer ejemplo;
+			\item subir el péndulo con un motor débil, bombeando energía.
+		\end{itemize}
+
+	\end{columns}
+
+	\vspace{3mm}
+	\begin{alertblock}{Tarea}
+		Puntos 1 a 6 del Laboratorio 2, en un solo PDF con las tablas, imágenes y respuestas breves.
+	\end{alertblock}
+\end{frame}
+
+\end{document}

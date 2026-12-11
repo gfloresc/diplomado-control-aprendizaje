@@ -1,0 +1,849 @@
+\documentclass[aspectratio=169,10pt]{beamer}
+
+\usetheme[numbering=fraction,progressbar=none,block=fill]{metropolis}
+
+\usepackage{prediplo}
+
+\title{Control y aprendizaje}
+\subtitle{Sesión 1: El modelo y el simulador}
+\author{Dr.\ Gerardo Flores \quad·\quad Dr.\ Abraham E.\ Rodríguez Mata}
+\date{}
+\begin{document}
+
+\coursetitlepage
+
+%=====================================================================
+\begin{frame}{Hoy}
+\modulebar{1}
+
+\begin{enumerate}\small
+  \item De qué trata el control, y qué buscamos de un controlador
+  \item Por qué las herramientas lineales no bastan: el péndulo
+  \item Representación en espacio de estados
+  \item Laboratorio de simulación: nuestro ejemplo de todo el curso
+\end{enumerate}
+
+\begin{block}{Objetivos de aprendizaje}
+\begin{itemize}\small
+  \item obtener el modelo del péndulo actuado a partir de la segunda ley de Newton;
+  \item convertir una EDO escalar de orden $n$ en un modelo de estado de primer orden;
+  \item enunciar el principio de superposición y probar si un modelo lo cumple;
+  \item identificar las matrices $(\A,\B,\C,\Dm)$ de un modelo lineal;
+  \item simular numéricamente un modelo no lineal.
+\end{itemize}
+\end{block}
+\end{frame}
+
+%=====================================================================
+\section{1. De qué trata el control}
+
+\begin{frame}{Control: la idea básica}
+\begin{center}
+\begin{tikzpicture}[
+  >={Stealth[round]},
+  block/.style={draw=figBlue,thick,rounded corners,fill=figBlue!6,
+                minimum height=16mm,minimum width=24mm},
+  every path/.style={thick,figSlate}
+]
+\node[circle,draw=figAmber,line width=0.9pt,minimum size=6mm,inner sep=0pt] (sum) at (0,0) {};
+\draw[figAmber,line width=0.7pt] ($(sum.center)+(-1.5mm,-1.5mm)$) -- ($(sum.center)+(1.5mm,1.5mm)$);
+\draw[figAmber,line width=0.7pt] ($(sum.center)+(-1.5mm,1.5mm)$) -- ($(sum.center)+(1.5mm,-1.5mm)$);
+
+\node[left=10mm of sum] (ref) {$\sdes$};
+\draw[->] (ref) -- (sum);
+\node[above left=0.5mm and 0.5mm of sum,font=\small,figAmber] {$+$};
+
+\node[block,right=10mm of sum] (ctrl) {};
+\node[font=\ttfamily\tiny,figBlue,align=left] at (ctrl.center)
+  {e  = xd - x\\ u  = -kp*e[0]\\ \ \ \ \ \ \ -kd*e[1]\\ return u};
+\node[above=0.8mm of ctrl,font=\scriptsize,figSlate,align=center]
+  {Controlador\\ un algoritmo, es decir, código};
+
+\node[block,right=10mm of ctrl,draw=figTeal,fill=figTeal!6] (plant) {};
+\begin{scope}[shift={($(plant.center)+(0,3mm)$)}]
+  \draw[figSlate,line width=1.6pt] (-5mm,0) -- (5mm,0);
+  \draw[dashed,figSlate!45,line width=0.5pt] (0,0) -- (0,-9mm);
+  \draw[figTeal,line width=1.4pt] (0,0) -- (4.6mm,-6.4mm);
+  \fill[figTeal] (4.6mm,-6.4mm) circle (1.5pt);
+  \fill[figSlate] (0,0) circle (0.9pt);
+  \draw[->,figAmber,line width=0.7pt] (1.6mm,1.6mm) arc (50:130:2.2mm);
+\end{scope}
+\node[above=0.8mm of plant,font=\scriptsize,figSlate,align=center]
+  {Planta\\ el sistema físico};
+
+\node[right=11mm of plant] (out) {$\st$};
+\draw[->] (sum)   -- node[above,inner sep=2pt,font=\small]{$\bm e$}   (ctrl);
+\draw[->] (ctrl)  -- node[above,inner sep=2pt,font=\small]{$\inp$}    (plant);
+\draw[->] (plant) -- (out);
+\draw[->,figAmber] ($(plant.east)+(6mm,0)$) -- ++(0,-15mm) -| (sum);
+\node[below left=0.5mm and 0.5mm of sum,font=\small,figAmber] {$-$};
+\end{tikzpicture}
+\end{center}
+
+\begin{itemize}\small
+  \item El controlador es software: lee $\st$, calcula $\inp$ y lo manda al actuador.
+  \item La planta es física: obedece $\dst = \bm f(\st,\inp)$, nos guste o no.
+  \item Todo el curso trata de elegir ese cálculo y de demostrar que funciona.
+\end{itemize}
+\end{frame}
+
+%---------------------------------------------------------------------
+\begin{frame}{¿Qué queremos lograr?}
+\begin{columns}[T,onlytextwidth]
+\column{0.50\textwidth}
+Queremos que la ley de retroalimentación $\inp = \bm\kappa(\st,\sdes)$ entregue, en orden de prioridad:
+\begin{enumerate}\scriptsize
+  \item \textcolor{figGreen}{Estabilidad}: el estado se mantiene acotado y se asienta. Sin esto,
+        lo demás no tiene sentido.
+  \item \textcolor{figBlue}{Regulación o seguimiento}: el error $\bm e = \sdes - \st$ va a cero,
+        o a una banda aceptable.
+  \item \textcolor{figAmber}{Rechazo de perturbaciones}: entradas no modeladas $\bd(t)$ no lo arruinan.
+  \item \textcolor{figRose}{Robustez}: la garantía sobrevive a parámetros $\bth$ inexactos.
+  \item Desempeño: rápido, suave, dentro de los límites del actuador.
+\end{enumerate}
+
+\column{0.46\textwidth}
+\centering
+\includegraphics[height=25mm]{fig_specs.pdf}\\[0.5mm]
+\srcnote{\r{A}str\"om y Murray, 2008.}
+\end{columns}
+
+\begin{miniex}{La distinción que organiza el curso}
+El punto 1 se demuestra (Sesión 3); los puntos 2 a 5 se miden en simulación.
+\end{miniex}
+\end{frame}
+
+%---------------------------------------------------------------------
+\begin{frame}{Control y aprendizaje: dos maneras de obtener $\inp$}
+\begin{columns}[T,onlytextwidth]
+\column{0.48\textwidth}
+\textcolor{figTeal}{Control basado en modelo (Sesiones 1 a 3)}
+\begin{itemize}\small
+  \item usamos las ecuaciones de la planta;
+  \item el controlador se diseña con lápiz y papel;
+  \item garantías: pruebas de estabilidad, no solo simulaciones.
+\end{itemize}
+
+\column{0.48\textwidth}
+\textcolor{figRose}{Aprendizaje por refuerzo (Sesión 4)}
+\begin{itemize}\small
+  \item el controlador se aprende probando en un simulador;
+  \item no necesita las ecuaciones, sí muchísimos ensayos;
+  \item funciona muy bien en la práctica, pero sin prueba.
+\end{itemize}
+\end{columns}
+
+\vfill
+\begin{alertblock}{El hilo del curso}
+Un mismo péndulo de principio a fin: primero lo modelamos, luego lo controlamos con el modelo, después
+demostramos que funciona, y al final dejamos que una política lo aprenda sola y comparamos.
+\end{alertblock}
+\end{frame}
+
+%---------------------------------------------------------------------
+\begin{frame}{Dónde aparece esto}
+\begin{center}
+\begin{tikzpicture}[>={Stealth[round]},thick,scale=0.72,transform shape]
+\begin{scope}[shift={(0,0)}]
+  \draw[figSlate,line width=2pt] (-0.5,-0.9) -- (0.5,-0.9);
+  \draw[figBlue,line width=2.4pt] (0,-0.9) -- (0.7,0.05);
+  \draw[figBlue!70,line width=2.4pt] (0.7,0.05) -- (0.25,1.0);
+  \fill[figSlate] (0,-0.9) circle (2.4pt);
+  \fill[figSlate] (0.7,0.05) circle (2.4pt);
+  \fill[figAmber] (0.25,1.0) circle (3.2pt);
+\end{scope}
+\begin{scope}[shift={(4.3,0)}]
+  \draw[figSlate,line width=2pt] (-0.85,0.25) -- (0.85,-0.25);
+  \draw[figSlate,line width=2pt] (-0.85,-0.25) -- (0.85,0.25);
+  \foreach \p in {(-0.85,0.25),(0.85,-0.25),(-0.85,-0.25),(0.85,0.25)}{
+    \draw[figBlue,line width=1.4pt] \p ellipse (0.26 and 0.075);}
+  \draw[figSlate,fill=figTeal!20] (-0.22,-0.13) rectangle (0.22,0.13);
+  \draw[->,figAmber,line width=1.4pt] (0,0.35) -- (0,0.98);
+\end{scope}
+\begin{scope}[shift={(8.6,0)}]
+  \draw[figSlate,line width=2pt] (-0.45,-0.9) -- (0.45,-0.9);
+  \draw[dashed,figSlate!50,line width=0.9pt] (0,-0.9) -- (0,1.0);
+  \draw[figTeal,line width=3pt,rounded corners]
+        (0,-0.9) .. controls (0.15,-0.2) and (0.9,0.15) .. (0.75,0.95);
+  \fill[figAmber] (0.75,0.95) circle (3pt);
+\end{scope}
+\begin{scope}[shift={(12.9,0)}]
+  \draw[figSlate] (-1.0,-0.55) -- (-1.0,-0.15);
+  \draw[figSlate,line width=1.4pt] (-1.14,-0.15) -- (-0.86,-0.15);
+  \draw[figSlate,line width=0.8pt] (-1.06,0.05) -- (-0.94,0.05);
+  \draw[figSlate,line width=1.4pt] (-1.14,0.25) -- (-0.86,0.25);
+  \draw[figSlate] (-1.0,0.25) -- (-1.0,0.62) -- (-0.45,0.62);
+  \draw[figRose,line width=1.6pt] (-0.45,0.62) -- (-0.02,0.86);
+  \fill[figRose] (-0.45,0.62) circle (1.2pt);
+  \fill[figRose] (0.12,0.62) circle (1.2pt);
+  \draw[figSlate] (0.12,0.62) -- (0.4,0.62);
+  \draw[figBlue,line width=1.2pt,decorate,
+        decoration={coil,aspect=0,segment length=2.6pt,amplitude=3.4pt}] (0.4,0.62) -- (1.0,0.62);
+  \draw[figSlate] (1.0,0.62) -- (1.3,0.62);
+  \draw[figTeal,line width=1.4pt] (1.16,0.30) -- (1.44,0.30);
+  \draw[figTeal,line width=1.4pt] (1.16,0.10) -- (1.44,0.10);
+  \draw[figSlate] (1.3,0.62) -- (1.3,0.30);
+  \draw[figSlate] (1.3,0.10) -- (1.3,-0.55) -- (-1.0,-0.55);
+\end{scope}
+\end{tikzpicture}
+\end{center}
+
+\begin{columns}[T,onlytextwidth]
+\column{0.24\textwidth}
+\centering{\scriptsize \color{figSlate}Manipulador$^{1}$}
+\begingroup\small
+\begin{equation*}
+  \bm M(\bm q)\ddot{\bm q} + \bm C(\bm q,\dot{\bm q})\dot{\bm q} + \bm g(\bm q) = \bm\tau
+\end{equation*}\par\endgroup
+
+\column{0.24\textwidth}
+\centering{\scriptsize \color{figSlate}Cuadrotor$^{2}$}
+\begingroup\small
+\begin{align*}
+  m\ddot{\bm p} &= f\bm R\bm e_3 - mg\bm e_3\\
+  \bm J\dot{\bm\omega} &= -\bm\omega\times\bm J\bm\omega + \bm\tau
+\end{align*}\par\endgroup
+
+\column{0.24\textwidth}
+\centering{\scriptsize \color{figSlate}Brazo blando: una EDP$^{3}$}
+\begingroup\small
+\begin{align*}
+  \rho A\,\partial_t^2\bm p &= \partial_s\bm n + \bar{\bm f}\\
+  \rho \bm J\,\partial_t\bm\omega &= \partial_s\bm m + \partial_s\bm p\times\bm n + \bar{\bm l}
+\end{align*}
+\vspace{-2mm}
+\begin{center}\tiny $s \in [0,L]$, varilla de Cosserat\end{center}\par\endgroup
+
+\column{0.24\textwidth}
+\centering{\scriptsize \color{figSlate}Convertidor buck$^{4}$}
+\begingroup\small
+\begin{align*}
+  L\dot i &= -v + \mu E\\
+  C\dot v &= i - v/R
+\end{align*}\par\endgroup
+\end{columns}
+
+\vspace{1mm}
+\begingroup\footnotesize Lo que tienen en común: son no lineales, sus parámetros son inciertos y parte del estado no se mide.\par\endgroup
+
+\vspace{0.5mm}
+\srcnote{[1] Spong et al., 2006. \; [2] Mahony et al., IEEE RAM, 2012. \;
+[3] Boyer et al., IEEE T-RO, 2021. \; [4] Sira-Ram\'irez y Silva-Ortigoza, 2006.}
+\end{frame}
+
+%=====================================================================
+\section{2. Por qué no bastan las herramientas lineales}
+
+\begin{frame}{Nuestro ejemplo de todo el curso: el péndulo actuado}
+\begin{columns}[T,onlytextwidth]
+\column{0.36\textwidth}
+\begin{center}
+\begin{tikzpicture}[>={Stealth[round]},thick]
+  \draw[figSlate,line width=2.5pt] (-1.1,0) -- (1.1,0);
+  \draw[dashed,figSlate!50] (0,0) -- (0,-2.5);
+  \draw[figBlue,line width=2.4pt] (0,0) -- (1.35,-1.95);
+  \fill[figBlue] (1.35,-1.95) circle (7pt);
+  \fill[figSlate] (0,0) circle (2.5pt);
+  \node[font=\small,figSlate] at (1.80,-2.15) {$m$};
+  \node[font=\small,figSlate] at (0.87,-1.05) {$\ell$};
+  \draw[->,figSlate] (0,-1.1) arc (270:305:1.1);
+  \node[font=\small,figSlate] at (0.45,-1.34) {$\pend$};
+  \draw[->,figAmber,line width=1.4pt] (0.32,0.32) arc (55:125:0.62)
+        node[midway,above,font=\small,figAmber] {$\tau$};
+\end{tikzpicture}
+\end{center}
+
+\column{0.60\textwidth}
+\begin{equation*}
+  \boxed{\; m\ell^{2}\ddot{\pend} + b\,\dot{\pend} + mg\ell\sin\pend = \tau \;}
+\end{equation*}
+
+\vspace{2mm}
+\begin{itemize}\small
+  \item $\pend$: ángulo medido desde la vertical hacia abajo
+  \item $\tau$: par del motor en el pivote, nuestra entrada de control
+  \item $b$: coeficiente de fricción viscosa
+  \item $m,\ell,g$: masa, longitud, gravedad
+\end{itemize}
+
+\vspace{1mm}
+\begingroup\small Es un péndulo actuado: un motor aplica $\tau$ en el pivote. Con $\tau = 0$ se recupera
+el péndulo libre clásico.\par\endgroup
+\end{columns}
+\end{frame}
+
+%---------------------------------------------------------------------
+\begin{frame}{Cómo se obtiene el modelo, paso a paso}
+\begin{columns}[T,onlytextwidth]
+\column{0.52\textwidth}
+\begingroup\small
+ Paso 1. Inercia rotacional respecto al pivote, para una masa puntual a distancia $\ell$:
+\vspace{-2mm}
+\begin{equation*}
+  I = m\ell^{2}
+\end{equation*}
+
+Paso 2. Sumamos los momentos respecto al pivote.
+\begin{itemize}\small
+  \item actuador: $+\tau$
+  \item gravedad: $-mg\ell\sin\pend$, jala de regreso hacia $\pend = 0$
+  \item fricción: se opone al movimiento, $-b\dot\pend$
+\end{itemize}
+
+Paso 3. Segunda ley de Newton para rotación.
+\vspace{-2mm}
+\begin{equation*}
+  I\ddot{\pend} = \textstyle\sum M
+  \;\Rightarrow\;
+  m\ell^{2}\ddot{\pend} = \tau - mg\ell\sin\pend - b\dot{\pend}
+\end{equation*}
+\par\endgroup
+
+\column{0.44\textwidth}
+\begingroup\small
+ Paso 4. Reacomodamos en forma estándar.
+\vspace{-2mm}
+\begin{equation*}
+  m\ell^{2}\ddot{\pend} + b\dot{\pend} + mg\ell\sin\pend = \tau
+\end{equation*}
+
+Paso 5. Despejamos la derivada más alta, que es lo que necesita el simulador:
+\vspace{-2mm}
+\begin{equation*}
+  \ddot{\pend} = -\frac{g}{\ell}\sin\pend - \frac{b}{m\ell^{2}}\dot{\pend} + \frac{1}{m\ell^{2}}\tau
+\end{equation*}
+\par\endgroup
+
+\begin{miniex}{Verificación rápida}
+$\tau = 0$, $b = 0$, $\pend$ pequeño: $\ddot\pend = -\frac{g}{\ell}\pend$, oscilador armónico con
+$\omega_n = \SI{5.72}{rad/s}$ y periodo $\SI{1.10}{s}$.
+\end{miniex}
+\end{columns}
+
+\begingroup\small Las mismas ecuaciones salen de Euler-Lagrange con $\mathcal{L} = T - V$.\par\endgroup
+\srcnote{Spong et al., 2006.}
+\end{frame}
+
+%---------------------------------------------------------------------
+\begin{frame}{Por qué volvemos a él una y otra vez}
+\begin{columns}[T,onlytextwidth]
+\column{0.56\textwidth}
+El péndulo es el sistema más pequeño que contiene casi todo lo que estudiamos:
+\begin{itemize}\small
+  \item es genuinamente no lineal ($\sin\pend$);
+  \item tiene dos equilibrios con comportamiento opuesto;
+  \item se puede linealizar, y podemos ver cuándo eso falla;
+  \item $m,\ell,b$ son inciertos;
+  \item levantarlo con un motor débil es difícil, para el control y para el aprendizaje;
+  \item es el núcleo de una articulación de robot y de un eje de actitud de un cuadrotor.
+\end{itemize}
+
+\column{0.40\textwidth}
+\begin{center}
+\begin{tikzpicture}[>={Stealth[round]},thick,scale=0.85,transform shape]
+  \draw[figSlate,line width=2pt] (-0.7,0) -- (0.7,0);
+  \draw[figGreen,line width=2.2pt] (0,0) -- (0,-1.3);
+  \fill[figGreen] (0,-1.3) circle (5pt);
+  \draw[->,figGreen!70] (-0.45,-0.9) arc (200:340:0.48);
+  \node[font=\scriptsize,align=center,figSlate] at (0,-1.95)
+       {$\pend^\star = 0$\\ \textcolor{figGreen}{estable}};
+  \begin{scope}[shift={(2.9,0)}]
+    \draw[figSlate,line width=2pt] (-0.7,0) -- (0.7,0);
+    \draw[figRose,line width=2.2pt] (0,0) -- (0,1.3);
+    \fill[figRose] (0,1.3) circle (5pt);
+    \draw[->,figRose!75] (-0.55,1.15) -- (-0.98,0.72);
+    \draw[->,figRose!75] (0.55,1.15) -- (0.98,0.72);
+    \node[font=\scriptsize,align=center,figSlate] at (0,-1.95)
+         {$\pend^\star = \pi$\\ \textcolor{figRose}{inestable}};
+  \end{scope}
+\end{tikzpicture}
+\end{center}
+\end{columns}
+
+\vspace{2mm}
+\begin{alertblock}{La no linealidad que hay que recordar}
+\centering
+$\sin\pend$: todo lo difícil del curso viene de términos como este.
+\end{alertblock}
+\end{frame}
+
+%---------------------------------------------------------------------
+\begin{frame}{Cómo se ven las soluciones sin entrada de control}
+\begingroup\scriptsize Aquí todo es el péndulo sin actuar: $\tau = 0$, sin entrada de control.\par\endgroup
+
+\begin{columns}[T,onlytextwidth]
+\column{0.54\textwidth}
+\centering
+\includegraphics[height=20mm]{fig_phase.pdf}\\
+\begingroup\scriptsize\textcolor{figSlate}{retrato de fase, $\tau = 0$}\par\endgroup
+
+\column{0.44\textwidth}
+\centering
+\includegraphics[height=20mm]{fig_amplitude.pdf}\\
+\begingroup\scriptsize\textcolor{figSlate}{dos ángulos iniciales, cada curva dividida entre su propio $\pend(0)$}\par\endgroup
+\end{columns}
+
+\vspace{1mm}
+\begingroup\scriptsize
+Izquierda: las trayectorias caen en espiral a $\pend^\star = 0$; los puntos en $\pm\pi$ son
+\textcolor{figRose}{sillas}. Derecha: dos corridas normalizadas para que ambas empiecen en $1$.\par\endgroup
+
+\begin{miniex}{La firma de la no linealidad}
+\scriptsize Si el sistema fuera lineal, las dos curvas coincidirían: escalar $\st(0)$ escala toda la
+solución. No coinciden. El periodo
+crece de $\SI{1.10}{s}$ con $\pend(0)=0.1$ a $\SI{2.83}{s}$ con $\pend(0)=3.0$, un factor de $2.6$,
+porque el par restaurador $mg\ell\sin\pend$ crece más lento que $\pend$.
+\end{miniex}
+\srcnote{Khalil, 2002, \S1.2.}
+\end{frame}
+
+%---------------------------------------------------------------------
+\begin{frame}{Ahora queremos \emph{controlarlo}}
+\begin{columns}[T,onlytextwidth]
+\column{0.55\textwidth}
+Para sostener un ángulo elegido encendemos la entrada: $\tau \neq 0$, calculada a partir de
+mediciones. Probemos $\tau = -k_p\pend - k_d\dot\pend$. Preguntas que todavía no podemos contestar:
+\begin{itemize}\small
+  \item ¿Funciona para \emph{cualquier} ángulo inicial, o solo para ángulos pequeños?
+  \item ¿También sostiene el péndulo \emph{arriba}, en $\pend = \pi$?
+  \item ¿Qué tan grande debe ser $k_p$? ¿Aguanta un error de $20\%$ en $m$?
+\end{itemize}
+
+\column{0.43\textwidth}
+\centering
+\includegraphics[height=23mm]{fig_sin.pdf}
+\end{columns}
+
+\begin{miniex}{¿Cuándo es aceptable $\sin\pend \approx \pend$?}
+\centering
+\begin{tabular}{lcccc}
+$\pend$ \si{[rad]} & $0.1$ & $0.5$ & $1.0$ & $1.5$ \\
+error de $\sin\pend \approx \pend$
+   & $0.17\%$ & $4.3\%$ & $18.8\%$ & \textcolor{figRose}{$\bm{50.4\%}$} \\
+\end{tabular}
+\end{miniex}
+\end{frame}
+
+%=====================================================================
+\section{3. Representación en espacio de estados}
+
+\begin{frame}{De una EDO de orden $n$ a $n$ EDOs de primer orden}
+Dada $y^{(n)} = f\!\left(y,\dot y,\dots,y^{(n-1)},u\right)$, definimos
+$x_1 = y$, $x_2 = \dot y$, \dots, $x_n = y^{(n-1)}$, de modo que
+\begin{equation*}
+  \dot x_1 = x_2,\qquad \dot x_2 = x_3,\qquad \dots,\qquad \dot x_n = f(x_1,\dots,x_n,u).
+\end{equation*}
+
+\begin{block}{Forma general en espacio de estados}
+\begin{equation*}
+  \dst = \bm{f}(\st,\inp), \qquad \out = \bm{h}(\st,\inp),
+  \qquad \st \in \R^{n},\ \inp \in \R^{m},\ \out \in \R^{p}
+\end{equation*}
+$n$ es el orden; $\st$ es el estado, la información mínima necesaria para predecir el futuro.
+\end{block}
+
+\begin{miniex}{Mini-ejemplo: orden tres da tres estados}
+\small
+$\dddot y + 2\ddot y + 5\dot y + 3y = u$. Con $x_1=y,\ x_2=\dot y,\ x_3=\ddot y$:
+\begin{equation*}
+  \dot x_1 = x_2, \qquad \dot x_2 = x_3, \qquad \dot x_3 = -3x_1 - 5x_2 - 2x_3 + u.
+\end{equation*}
+\end{miniex}
+\end{frame}
+
+%---------------------------------------------------------------------
+\begin{frame}{El modelo lineal clásico en control}
+\begin{block}{Modelo lineal invariante en el tiempo (LTI) en espacio de estados}
+\vspace{-2mm}
+\begin{equation*}
+  \dst = \A\st + \B\inp \quad\text{\scriptsize (ecuación de estado)},
+  \qquad
+  \out = \C\st + \Dm\inp \quad\text{\scriptsize (ecuación de salida)}
+\end{equation*}
+\vspace{-2mm}
+\end{block}
+
+\begin{center}
+\begin{tikzpicture}[x=0.78mm,y=0.78mm,>={Stealth[round]},
+  blk/.style={draw=figSlate,thick,fill=white,minimum width=7.5mm,minimum height=6.5mm,
+              inner sep=1pt,font=\scriptsize},
+  sj/.style={circle,draw=figSlate,thick,inner sep=0pt,minimum size=3.8mm,font=\tiny},
+  every path/.style={thick,figSlate}]
+\node (u)    at (0,0)  {$\inp$};
+\node[blk,draw=figAmber] (B) at (16,0) {$\B$};
+\node[sj]  (s1) at (32,0) {};
+\node[blk] (int) at (48,0) {$\int$};
+\node[blk,draw=figTeal] (C) at (78,0) {$\C$};
+\node[sj]  (s2) at (94,0) {};
+\node (y)  at (108,0) {$\out$};
+\draw[->] (u) -- (B);
+\draw[->] (B) -- (s1);
+\draw[->] (s1) -- node[above,font=\scriptsize,inner sep=1.5pt]{$\dst$} (int);
+\draw[->] (int) -- node[above,font=\scriptsize,inner sep=1.5pt,pos=0.42]{$\st$} (C);
+\draw[->] (C) -- (s2);
+\draw[->] (s2) -- (y);
+\coordinate (xtap) at (63,0);
+\fill[figSlate] (xtap) circle (0.7mm);
+\node[blk] (A) at (48,-13) {$\A$};
+\draw[->] (xtap) -- (63,-13) -- (A);
+\draw[->] (A) -- (32,-13) -- (s1);
+\coordinate (utap) at (8,0);
+\fill[figSlate] (utap) circle (0.7mm);
+\node[blk] (D) at (48,13) {$\Dm$};
+\draw[->] (utap) -- (8,13) -- (D);
+\draw[->] (D) -- (94,13) -- (s2);
+\node[font=\tiny] at (29.2,3.0) {$+$};
+\node[font=\tiny] at (34.6,-3.0) {$+$};
+\node[font=\tiny] at (91.2,-3.0) {$+$};
+\node[font=\tiny] at (96.6,3.0) {$+$};
+\end{tikzpicture}
+\end{center}
+
+\begingroup\scriptsize
+$\st \in \R^{n}$ estado, $\inp \in \R^{m}$ entrada, $\out \in \R^{p}$ salida;
+\textcolor{figSlate}{$\A_{n\times n}$} dinámica interna,
+\textcolor{figAmber}{$\B_{n\times m}$} cómo entra la entrada,
+\textcolor{figTeal}{$\C_{p\times n}$} lo que ven los sensores,
+$\Dm_{p\times m}$ paso directo, casi siempre $\bm 0$.\par\endgroup
+
+\begingroup\scriptsize\textcolor{tamiuMaroon}{\textbf{Por qué importa:}} casi todos los resultados clásicos
+están enunciados para esta plantilla. Este curso trata de qué hacer cuando un sistema \emph{no} cabe en ella.\par\endgroup
+\end{frame}
+
+%---------------------------------------------------------------------
+\begin{frame}{El caso lineal}
+\begin{block}{Linealidad, es decir, superposición}
+\vspace{-2mm}
+\begin{equation*}\small
+  \bm f(\alpha\st_a + \beta\st_b,\; \alpha\inp_a + \beta\inp_b)
+  = \alpha\,\bm f(\st_a,\inp_a) + \beta\,\bm f(\st_b,\inp_b),
+  \quad \forall\,\alpha,\beta \in \R
+\end{equation*}
+\vspace{-2mm}
+\begin{center}\scriptsize
+En particular para el estado: si se duplica $\st(0)$, se duplica toda la trayectoria.
+\end{center}
+\end{block}
+
+\begingroup\scriptsize Una función que cumple esto es exactamente de la forma
+$\dst = \A\st + \B\inp$, $\out = \C\st + \Dm\inp$. Dos consecuencias:\par\endgroup
+\begin{itemize}\scriptsize
+  \item solución en forma cerrada $\st(t) = e^{\A t}\st(0) + \int_0^t e^{\A(t-s)}\B\inp(s)\,ds$;
+  \item la estabilidad se decide por completo con los eigenvalores de $\A$.
+\end{itemize}
+\begin{miniex}{Mini-ejemplo: estabilidad a partir de los eigenvalores}
+\begin{columns}[c,onlytextwidth]
+\column{0.62\textwidth}
+\begingroup\scriptsize $\A = \begin{bmatrix} 0 & 1 \\ -2 & -3\end{bmatrix}
+\Rightarrow \lambda = -1,\,-2$: ambos negativos, así que es \textcolor{figGreen}{estable} para
+\emph{cualquier} condición inicial, sin importar qué tan grande sea.\par\endgroup
+\column{0.36\textwidth}
+\centering
+\includegraphics[height=15mm]{fig_linear.pdf}
+\end{columns}
+\end{miniex}
+\end{frame}
+
+%---------------------------------------------------------------------
+\begin{frame}{Cómo probar superposición, paso a paso}
+\begingroup\scriptsize La prueba: ¿se cumple $f(\alpha x_a + \beta x_b) = \alpha f(x_a) + \beta f(x_b)$ para
+\emph{todos} los $\alpha,\beta$ y todos los $x_a,x_b$? Basta un contraejemplo para que falle.\par\endgroup
+
+\vspace{2mm}
+\begin{columns}[T,onlytextwidth]
+
+\column{0.315\textwidth}
+\begingroup\scriptsize
+\textcolor{figGreen}{(a)\; $f(x) = 5x$}
+
+\vspace{1.5mm}
+1. Lado izquierdo:
+
+$f(\alpha x_a + \beta x_b) = 5\alpha x_a + 5\beta x_b$
+
+\vspace{1.5mm}
+2. Lado derecho:
+
+$\alpha f(x_a) + \beta f(x_b) = 5\alpha x_a + 5\beta x_b$
+
+\vspace{1.5mm}
+3. Son iguales para todo $\alpha,\beta$.
+
+\vspace{1.5mm}
+Comprobación con $x_a = 1$, $x_b = 2$:
+
+$f(3) = 15$, \; $f(1) + f(2) = 5 + 10$.
+
+\vspace{1.5mm}
+\textcolor{figGreen}{Lineal}
+\par\endgroup
+
+\column{0.315\textwidth}
+\begingroup\scriptsize
+\textcolor{figRose}{(b)\; $f(x) = x^2$}
+
+\vspace{1.5mm}
+1. Lado izquierdo:
+
+$(x_a + x_b)^2 = x_a^2 + 2x_ax_b + x_b^2$
+
+\vspace{1.5mm}
+2. Lado derecho:
+
+$f(x_a) + f(x_b) = x_a^2 + x_b^2$
+
+\vspace{1.5mm}
+3. Sobrevive el término cruzado $2x_ax_b$.
+
+\vspace{1.5mm}
+Comprobación con $x_a = 1$, $x_b = 2$:
+
+$f(3) = 9$, \; $f(1) + f(2) = 1 + 4 = 5$.
+
+\vspace{1.5mm}
+\textcolor{figRose}{No lineal}
+\par\endgroup
+
+\column{0.33\textwidth}
+\begingroup\scriptsize
+\textcolor{figAmber}{(c)\; $f(x) = 2x + 1$, la trampa}
+
+\vspace{1.5mm}
+1. Lado izquierdo:
+
+$f(x_a + x_b) = 2x_a + 2x_b + 1$
+
+\vspace{1.5mm}
+2. Lado derecho:
+
+$f(x_a) + f(x_b) = 2x_a + 2x_b + 2$
+
+\vspace{1.5mm}
+3. Difieren en la constante.
+
+\vspace{1.5mm}
+Comprobación con $x_a = 1$, $x_b = 2$:
+
+$f(3) = 7$, \; $f(1) + f(2) = 3 + 5 = 8$.
+
+\vspace{1.5mm}
+\textcolor{figAmber}{Afín, no lineal}
+\par\endgroup
+
+\end{columns}
+
+\vspace{2mm}
+\begin{miniex}{La que todos fallan}
+\scriptsize Una recta en una gráfica \emph{no} es la definición. $y = 2x+1$ se grafica como recta y
+aun así falla, porque no pasa por el origen.
+Lineal: $5x$, \; $\A\st + \B\inp$. \quad
+Afín: $2x+1$, \; $\A\st + \B\inp + \bd$ con $\bd$ constante. \quad
+Ninguna: $x^2$, \; $\sin x$, \; $x_1x_2$, \; $|x|$.
+\end{miniex}
+\end{frame}
+
+%---------------------------------------------------------------------
+\begin{frame}{Ejemplo: masa-resorte-amortiguador (lineal)}
+\begin{columns}[T,onlytextwidth]
+\column{0.34\textwidth}
+\begin{center}
+\begin{tikzpicture}[>={Stealth[round]},thick,scale=0.9,transform shape]
+  \draw[figSlate,line width=2.5pt] (-1.3,-1.1) -- (-1.3,1.1);
+  \draw[figBlue,line width=1.2pt,decorate,
+        decoration={coil,aspect=0.6,segment length=3pt,amplitude=4pt}]
+        (-1.3,0.45) -- (0.1,0.45);
+  \draw[figTeal,line width=1.2pt] (-1.3,-0.45) -- (-0.75,-0.45);
+  \draw[figTeal,line width=1.2pt] (-0.75,-0.75) -- (-0.75,-0.15);
+  \draw[figTeal,line width=1.2pt] (-0.55,-0.8) -- (-0.55,-0.1);
+  \draw[figTeal,line width=1.2pt] (-0.55,-0.45) -- (0.1,-0.45);
+  \draw[figSlate,fill=figSlate!12] (0.1,-0.8) rectangle (1.0,0.8);
+  \node[figSlate] at (0.55,0) {$m$};
+  \draw[->,figAmber,line width=1.4pt] (1.0,0) -- (1.85,0)
+        node[above,font=\small,figAmber] {$u$};
+  \draw[->,figSlate] (0.1,-1.15) -- (1.0,-1.15) node[midway,below,font=\small] {$q$};
+  \node[font=\scriptsize,figBlue] at (-0.72,0.80) {$k$};
+  \node[font=\scriptsize,figTeal] at (-0.72,-1.02) {$c$};
+\end{tikzpicture}
+\end{center}
+
+\column{0.30\textwidth}
+\begin{equation*}
+  m\ddot q + c\dot q + k q = u
+\end{equation*}
+Con $x_1 = q$ (posición medida desde el reposo del resorte) y $x_2 = \dot q$ (velocidad):
+\begin{align*}
+  \dot x_1 &= x_2 \\
+  \dot x_2 &= -\tfrac{k}{m}x_1 - \tfrac{c}{m}x_2 + \tfrac{1}{m}u
+\end{align*}
+
+\column{0.32\textwidth}
+\small
+\begin{equation*}
+  \A = \begin{bmatrix} 0 & 1 \\[2pt] -\tfrac{k}{m} & -\tfrac{c}{m} \end{bmatrix},
+  \;\;
+  \B = \begin{bmatrix} 0 \\[2pt] \tfrac{1}{m} \end{bmatrix}
+\end{equation*}
+Si solo medimos la posición:
+\begin{equation*}
+  \C = \begin{bmatrix} 1 & 0\end{bmatrix}, \quad \Dm = 0
+\end{equation*}
+\end{columns}
+
+\vfill
+\centering
+\small\textcolor{figGreen}{Este sí \emph{es} lineal, así que aplica toda la maquinaria $(\A,\B,\C,\Dm)$.}
+\end{frame}
+
+%---------------------------------------------------------------------
+\begin{frame}{Ahora el péndulo}
+Con $x_1 = \pend$ (ángulo), $x_2 = \dot\pend$ (velocidad angular) y $u = \tau$ (par del motor):
+\begin{align*}
+  \dot x_1 &= x_2 \\
+  \dot x_2 &= -\frac{g}{\ell}\textcolor{figRose}{\sin x_1} \;-\; \frac{b}{m\ell^{2}}x_2
+              \;+\; \frac{1}{m\ell^{2}}u
+\end{align*}
+
+\begin{alertblock}{El obstáculo}
+No existe una matriz $\A$ con $\bm f(\st,\inp) = \A\st + \B\inp$: el término $\sin x_1$ no es lineal
+en $x_1$. No hay solución en forma cerrada ni prueba de eigenvalores.
+\end{alertblock}
+
+\begin{miniex}{Mini-ejemplo: la superposición falla}
+$\sin(1+1) = \num{0.909}$, pero $\sin 1 + \sin 1 = \num{1.683}$. No podemos sumar soluciones.
+\end{miniex}
+\end{frame}
+
+%---------------------------------------------------------------------
+\begin{frame}{Vocabulario para el resto del curso}
+\begin{itemize}\small
+  \item Autónomo $\dst = \bm f(\st)$ contra no autónomo $\dst = \bm f(\st,t)$.
+  \item Regulación: llevar $\st$ a un objetivo constante. Seguimiento: seguir un $\sdes(t)$ que cambia
+        en el tiempo.
+  \item Punto de equilibrio: un estado $\st^\star$ con $\bm f(\st^\star,\inp^\star) = \bm 0$.
+  \item Perturbación $\bd(t)$: entrada externa no modelada. Ruido: corrupción de la medición.
+  \item Incertidumbre: estructura correcta del modelo, parámetros que no conocemos con exactitud.
+\end{itemize}
+
+\begin{block}{El modelo con el que realmente vamos a trabajar}
+\begin{equation*}
+  \dst = \bm f(\st,\inp,\textcolor{figAmber}{\bth}) + \textcolor{figRose}{\bd(t)},
+  \qquad \out = \bm h(\st) + \textcolor{figBlue}{\bm\eta(t)}
+\end{equation*}
+\textcolor{figAmber}{$\bth$ parámetros inciertos}, \textcolor{figRose}{$\bd$ perturbaciones},
+\textcolor{figBlue}{$\bm\eta$ ruido de medición}.
+\end{block}
+\end{frame}
+
+%=====================================================================
+\section{4. Laboratorio de simulación}
+
+\begin{frame}[fragile]{Laboratorio 1: el modelo y el simulador}
+\begin{columns}[T,onlytextwidth]
+\column{0.40\textwidth}
+\begingroup\small Con $x_1 = \pend$, $x_2 = \dot\pend$, $u = \tau$, estamos integrando\par\endgroup
+\begingroup\small
+\begin{align*}
+  \dot x_1 &= x_2\\[1pt]
+  \dot x_2 &= -\tfrac{g}{\ell}\sin x_1 - \tfrac{b}{m\ell^{2}}x_2 + \tfrac{1}{m\ell^{2}}u
+\end{align*}\par\endgroup
+
+\vspace{1mm}
+\begingroup\small Parámetros: $m = \SI{0.5}{kg}$, $\ell = \SI{0.3}{m}$, $b = \num{0.05}$, $g = \num{9.81}$.\par\endgroup
+
+\vspace{2mm}
+\begin{miniex}{Lee con cuidado lo que regresa}
+\texttt{f} regresa $\dst = [\dot\pend,\ddot\pend]^\top$, no $\st$: la primera entrada es una
+velocidad porque $\dot x_1 = x_2$.
+\end{miniex}
+
+\column{0.58\textwidth}
+\begin{lstlisting}[style=py,basicstyle=\ttfamily\scriptsize]
+import numpy as np
+import matplotlib.pyplot as plt
+from scipy.integrate import solve_ivp
+
+m, l, b, g = 0.5, 0.3, 0.05, 9.81
+
+def f(t, x, u):
+    # estado x = [theta, theta_punto]
+    th, om = x
+
+    # dx/dt, una linea por estado
+    dth = om                    # = x2
+    dom = ((-g/l)*np.sin(th)
+           - (b/(m*l**2))*om
+           + u/(m*l**2))
+
+    return [dth, dom]           # = dx/dt
+\end{lstlisting}
+\end{columns}
+\end{frame}
+
+%---------------------------------------------------------------------
+\begin{frame}[fragile]{Laboratorio 1: qué hacer}
+\begin{columns}[T,onlytextwidth]
+\column{0.52\textwidth}
+\begin{enumerate}\small
+  \item Completa \texttt{f(t,x,u)} para el péndulo.
+  \item $\tau = 0$ desde $\pend_0 = 0.1$ y $3.0$; grafica $\pend(t)$.
+  \item Repite con $b = 0$. ¿Qué se conserva?
+  \item Prueba $\pend_0 = \pi - 0.05$, $\tau = 0$. ¿Qué pasa?
+  \item $\tau = -k_p\pend - k_d\dot\pend$, $k_p = 5$, $k_d = 1$, desde $\pend_0 = 0.1$ y luego $3.0$;
+        ambos llegan a $0$, compara los transitorios.
+  \item Apunta \emph{arriba}: $\tau = -k_p(\pend-\pi) - k_d\dot\pend$, $\pend_0 = \pi - 0.05$.
+        Prueba $k_p = 1$ y $5$; uno falla. \textcolor{figTeal}{¿Dónde está el umbral?}
+\end{enumerate}
+
+\vspace{1mm}
+{\scriptsize En la carpeta \texttt{codigo/} del repositorio: \texttt{laboratorio1.py} (este código) y
+\texttt{modelo\_pendulo.py} (la misma simulación con animación).\par}
+
+\column{0.45\textwidth}
+\begin{lstlisting}[style=py,basicstyle=\ttfamily\scriptsize]
+def u_cero(t, x): return 0.0
+
+def u_pd(t, x, kp=5.0, kd=1.0):
+    return -kp*x[0] - kd*x[1]
+
+ctrl = u_cero   # una FUNCION; cambiala por u_pd
+# otras ganancias:
+# ctrl = lambda t,x: u_pd(t,x,kp=1.0)
+sol = solve_ivp(
+    lambda t, x: f(t, x, ctrl(t, x)),
+    [0, 5], [0.1, 0.0], max_step=0.01)
+plt.plot(sol.t, sol.y[0]); plt.show()
+\end{lstlisting}
+\begin{miniex}{Dos cosas que hay que notar}
+\scriptsize \texttt{ctrl(t,x)} se vuelve a evaluar en cada paso: eso es retroalimentación.
+Para el punto 6, compara $k_p$ con $mg\ell$.
+\end{miniex}
+\end{columns}
+\end{frame}
+
+%---------------------------------------------------------------------
+\begin{frame}{Cierre y siguiente sesión}
+\begin{columns}[T,onlytextwidth]
+\column{0.48\textwidth}
+\textcolor{figSlate}{Hoy}
+\begin{itemize}\small
+  \item la forma de estado $\dst = \bm f(\st,\inp)$ y el caso lineal $(\A,\B,\C,\Dm)$;
+  \item el péndulo, y por qué $\sin\pend$ rompe la maquinaria lineal;
+  \item el vocabulario de incertidumbre, perturbación y ruido.
+\end{itemize}
+
+\column{0.48\textwidth}
+\textcolor{figTeal}{Siguiente sesión: seguimiento}
+\begin{itemize}\small
+  \item el error $e = \pend - \pend_d$ y su ecuación;
+  \item un primer controlador no lineal: par calculado;
+  \item su precio: modelo, estado completo y un motor suficiente.
+\end{itemize}
+\end{columns}
+
+\vspace{4mm}
+\begin{alertblock}{Tarea}
+Puntos 1 a 6 del Laboratorio 1, con gráficas y código.
+\end{alertblock}
+\end{frame}
+
+\end{document}

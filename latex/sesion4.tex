@@ -1,0 +1,644 @@
+%=====================================================================
+%  Diplomado en Control y Aprendizaje (TecNM -- TAMIU)
+%  Sesión 4: Aprendizaje por refuerzo con el péndulo
+%=====================================================================
+\documentclass[aspectratio=169,10pt]{beamer}
+\usetheme[numbering=fraction,progressbar=none,block=fill]{metropolis}
+\usepackage{prediplo}
+\usepackage{booktabs}
+
+\newcommand{\incode}[2]{%
+  \par\smallskip\noindent
+  \colorbox{codebg}{\parbox{\dimexpr\linewidth-2\fboxsep\relax}{\scriptsize
+    \codeicon\ \textcolor{tamiuMaroon}{\textbf{En \texttt{rl\_pendulo.py}}, marca \texttt{#1}:} #2}}\par}
+
+\title{Control y aprendizaje}
+\subtitle{Sesión 4: Aprendizaje por refuerzo}
+\author{Dr.\ Gerardo Flores \quad·\quad Dr.\ Abraham E.\ Rodríguez Mata}
+\date{}
+
+\begin{document}
+
+\coursetitlepage
+
+%=====================================================================
+\begin{frame}{Hoy}
+\modulebar{4}
+
+\begin{enumerate}\small
+  \item El mismo problema, otra manera de resolverlo \hfill\emph{sin usar las ecuaciones}
+  \item Agente, entorno, recompensa y política
+  \item La función \(Q\) y la regla de Q-learning
+  \item Lo que aprende el agente, y lo que no
+  \item Control contra aprendizaje, y el paso a las redes neuronales
+\end{enumerate}
+
+\begin{block}{Objetivos de aprendizaje}
+\begin{itemize}\small
+  \item plantear un problema de control como un problema de aprendizaje por refuerzo;
+  \item explicar qué es la función \(Q\) y hacer a mano una actualización de Q-learning;
+  \item entrenar una política tabular que sube el péndulo, y medir qué tan bien lo hace;
+  \item comparar, con números, una política aprendida contra un controlador con prueba de Lyapunov.
+\end{itemize}
+\end{block}
+\end{frame}
+
+%=====================================================================
+\begin{frame}{Antes de empezar: el código}
+	\scriptsize
+
+	Todo lo de hoy corre desde \textbf{un solo} archivo de Python:
+	\[
+	\texttt{rl\_pendulo.py}
+	\]
+
+	\vspace{1mm}
+	\begin{enumerate}
+		\item Entra a \texttt{github.com/gfloresc/diplomado-control-aprendizaje}, carpeta \texttt{codigo/},
+		      y descarga \texttt{rl\_pendulo.py}. Solo necesita NumPy y Matplotlib.
+		\item Córrelo. Primero entrena unos \SI{30}{s} (3000 episodios); luego prueba lo aprendido desde
+		      abajo y muestra la animación.
+	\end{enumerate}
+
+	\vspace{2mm}
+	La misma estructura de siempre: una lista \texttt{ESCENARIOS} y una sola línea que cambiar,
+	\[
+	\texttt{ESCENARIO = 'aprender'}\quad\longrightarrow\quad\texttt{ESCENARIO = 'solo\_arriba'}.
+	\]
+
+	\vspace{1mm}
+	Cada corrida imprime cuándo llega arriba y si se queda, y guarda en \texttt{<nombre>.png} la curva de
+	aprendizaje, el ángulo y el par.
+
+	\incode{[ENV] \dots{} [ENERGY]}{los recuadros grises dicen qué escenario correr y qué líneas mirar.}
+\end{frame}
+
+%=====================================================================
+\begin{frame}{Dónde estamos}
+	\scriptsize
+
+	En la Sesión 3 subimos el péndulo con un motor de \SI{1.2}{N.m}, más débil que \(mg\ell=\SI{1.47}{N.m}\).
+	Para lograrlo usamos todo lo que sabíamos:
+	\begin{itemize}
+		\item el modelo, para escribir la energía \(E\) y su derivada \(\dot E=u\dot\pend-b\dot\pend^2\);
+		\item una función \(V=\tfrac12(E-E_{top})^2\), elegida por nosotros;
+		\item una ley \(u=(b-k(E-E_{top}))\dot\pend\), deducida para que \(\dot V\le0\);
+		\item un atrapado arriba, con su propia prueba.
+	\end{itemize}
+
+	\vspace{2mm}
+	\textbf{Hoy hacemos lo contrario.} Le damos a un programa el mismo péndulo y el mismo motor, pero
+	\emph{no} le damos las ecuaciones ni la idea del bombeo. Solo puede hacer tres cosas: mirar el estado,
+	aplicar un par, y recibir un número que le dice qué tan bien va. Con eso tiene que descubrir, probando,
+	cómo subir el péndulo.
+
+	\vspace{2mm}
+	\begin{miniex}{Las preguntas de hoy}
+		¿Lo logra? ¿Descubre solo el bombeo de energía? ¿Qué tan preciso queda arriba? ¿Y qué pasa si
+		después cambiamos el péndulo?
+	\end{miniex}
+\end{frame}
+
+%=====================================================================
+\begin{frame}{El problema, en el idioma del aprendizaje por refuerzo}
+\begin{center}
+\begin{tikzpicture}[>={Stealth[round]},
+  block/.style={draw=figBlue,thick,rounded corners,fill=figBlue!6,minimum height=10mm,minimum width=30mm,align=center,font=\small},
+  every path/.style={thick,figSlate}]
+\node[block] (ag) at (0,0) {Agente\\[-1pt]{\scriptsize la política \(\pi\)}};
+\node[block,draw=figTeal,fill=figTeal!6] (env) at (7,0) {Entorno\\[-1pt]{\scriptsize el péndulo (simulado)}};
+\draw[->,figAmber] (ag.north) -- ++(0,6mm) -| node[pos=0.25,above,font=\small]{acción \(a_k\): el par \(u\)} (env.north);
+\draw[->] (env.south) -- ++(0,-5mm) -| node[pos=0.25,above,font=\small]{estado \(s_{k+1}=(\pend,\dot\pend)\)} (ag.south);
+\draw[->,figRose] ($(env.south east)+(-4mm,0)$) -- ++(0,-10mm) -| node[pos=0.25,below,font=\small]{recompensa \(r_k\)} ($(ag.south west)+(4mm,0)$);
+\end{tikzpicture}
+\end{center}
+
+\vspace{1mm}
+\begin{columns}[T,onlytextwidth]
+\column{0.48\textwidth}
+\scriptsize
+\textbf{Lo mismo con las palabras de control}
+\begin{itemize}
+	\item agente = controlador; política = ley de control \(u=\pi(\pend,\dot\pend)\);
+	\item entorno = planta; estado = estado;
+	\item cada \(\Delta t=\SI{0.02}{s}\) el agente decide un par y el entorno avanza.
+\end{itemize}
+
+\column{0.48\textwidth}
+\scriptsize
+\textbf{Lo que es nuevo}
+\begin{itemize}
+	\item la \textbf{recompensa} \(r_k\): un número por paso que dice qué tan bien va;
+	\item la meta es juntar la mayor recompensa posible \emph{a largo plazo};
+	\item la política no se deduce: se \emph{aprende} con ensayos.
+\end{itemize}
+\end{columns}
+\end{frame}
+
+%=====================================================================
+\begin{frame}{El entorno y la recompensa}
+	\scriptsize
+
+	\textbf{El entorno} es una caja: recibe el estado y un par, y regresa el estado \SI{0.02}{s} después.
+	Por dentro integra el modelo de la Sesión 1; el agente nunca lo ve.
+
+	\vspace{1mm}
+	\textbf{Las acciones} son solo tres pares: \(u\in\{-1.2,\ 0,\ +1.2\}\) \si{N.m}. El motor es el mismo de
+	la Sesión 3.
+
+	\vspace{1mm}
+	\textbf{La recompensa} es lo único que le decimos al agente sobre la meta. Con \(e=\mathrm{wrap}(\pend-\pi)\)
+	la distancia a la posición de arriba,
+	\[
+	\boxed{\;r=-\big(e^2+0.02\,\dot\pend^2+0.01\,u^2\big)\;}
+	\]
+	Es cero solo arriba, quieto y sin gastar par; en cualquier otro lado es negativa.
+
+	\incode{[ENV], [REWARD]}{las funciones \texttt{step(x, u)} y \texttt{reward(x, u)}.}
+
+	\vspace{1mm}
+	\begin{miniex}{Recompensa contra función de Lyapunov}
+		Ambas valen cero en la meta y miden qué tan lejos estamos. A \(V\) le exigimos \(\dot V\le0\), y
+		lo demostramos. A la recompensa no le exigimos nada: el agente solo intenta que, sumada en el
+		tiempo, sea lo más grande posible.
+	\end{miniex}
+\end{frame}
+
+%=====================================================================
+\begin{frame}{Retorno, descuento y la función \(Q\)}
+	\small
+
+	\textbf{Retorno.} Lo que se junta desde el paso \(k\) en adelante, con un descuento \(\gamma<1\):
+	\[
+	G_k=r_k+\gamma\,r_{k+1}+\gamma^2\,r_{k+2}+\dots,\qquad \gamma=0.99 .
+	\]
+	Con \(\gamma=0.99\) una recompensa a 100 pasos (\SI{2}{s}) pesa \(0.99^{100}\approx0.37\): el agente
+	mira unos segundos hacia adelante. Por eso puede aceptar alejarse un poco ahora (balancearse hacia el
+	otro lado) para llegar arriba después.
+
+	\vspace{2mm}
+	\textbf{La función \(Q\).} \(Q(s,a)\) es el retorno que se espera si en el estado \(s\) se aplica la
+	acción \(a\), y de ahí en adelante se actúa lo mejor posible. Si conocemos \(Q\), la política es
+	inmediata:
+	\[
+	\boxed{\;\pi(s)=\arg\max_{a}\,Q(s,a)\;}
+	\]
+	es decir, en cada estado, aplicar el par que promete más.
+
+	\vspace{2mm}
+	Todo el aprendizaje se reduce a estimar \(Q\).
+\end{frame}
+
+%=====================================================================
+\begin{frame}{Una tabla para \(Q\)}
+	\scriptsize
+
+	El estado \((\pend,\dot\pend)\) es continuo, así que lo partimos en cajas: 31 cajas para el ángulo y 31
+	para la velocidad (de \(-16\) a \SI{16}{rad/s}). Cada caja es una fila de la tabla, con un valor por
+	acción:
+
+	\begin{center}
+	\begin{tabular}{cccc}
+		\toprule
+		caja \((i,j)\) & \(Q(\cdot,-1.2)\) & \(Q(\cdot,0)\) & \(Q(\cdot,+1.2)\) \\
+		\midrule
+		\((0,15)\) abajo, quieto & \(\mathbf{-214.1}\) & \(-237.5\) & \(-231.7\) \\
+		\(\vdots\) & \(\vdots\) & \(\vdots\) & \(\vdots\) \\
+		\((15,15)\) arriba, quieto & \(-1.4\) & \(\mathbf{-1.3}\) & \(-1.4\) \\
+		\bottomrule
+	\end{tabular}
+	\end{center}
+	{\tiny\color{figSlate}(valores de la tabla ya entrenada; en negritas, la acción que elige la política)}
+
+	\vspace{1mm}
+	En total \(31\times31\times3=2883\) números. Al principio todos valen cero. El agente los va
+	corrigiendo con lo que experimenta.
+
+	\incode{[STATE]}{la función \texttt{celda(x)} convierte un estado en la caja \((i,j)\).}
+
+	\vspace{1mm}
+	\textbf{El costo de la tabla.} El controlador queda definido por cajas: dentro de una caja aplica siempre
+	el mismo par. Más cajas, más precisión, pero más casillas que visitar y más ensayos. Con más dimensiones
+	(un robot de 12 motores) la tabla explota; ahí entran las redes neuronales, al final de la sesión.
+\end{frame}
+
+%=====================================================================
+\begin{frame}{La regla de Q-learning}
+	\small
+
+	Cada vez que el agente está en \(s\), aplica \(a\), recibe \(r\) y llega a \(s'\), corrige una sola
+	casilla de la tabla:
+	\[
+	\boxed{\;Q(s,a)\;\leftarrow\;Q(s,a)+\alpha\,\Big[\underbrace{r+\gamma\max_{a'}Q(s',a')}_{\text{lo que acaba de ver}}
+	-\underbrace{Q(s,a)}_{\text{lo que creía}}\Big]\;}
+	\]
+
+	\begin{itemize}\small
+		\item el corchete es el \textbf{error de predicción}: si la realidad fue mejor de lo que creía, sube
+		      \(Q(s,a)\); si fue peor, la baja;
+		\item \(\alpha=0.2\) es la tasa de aprendizaje: cuánto le cree a cada experiencia;
+		\item el término \(\gamma\max_{a'}Q(s',a')\) usa su propia estimación del futuro. Así el valor de estar
+		      arriba se va propagando, paso a paso, hacia los estados de abajo.
+	\end{itemize}
+
+	\incode{[QLEARN]}{la línea \texttt{Q[i, j, a] += ALPHA*(...)} dentro de \texttt{entrenar()}.}
+\end{frame}
+
+%---------------------------------------------------------------------
+\begin{frame}{Ejercicio 1: una actualización a mano}
+	\small
+
+	El agente está en una caja donde \(Q(s,+1.2)=-50\). Aplica \(+1.2\), recibe \(r=-2.0\) y llega a una
+	caja \(s'\) cuyos tres valores son \(-40,\ -45,\ -60\). Usa \(\alpha=0.2\), \(\gamma=0.99\).
+
+	\begin{enumerate}
+		\item Calcula el nuevo valor de \(Q(s,+1.2)\).
+		\item ¿Subió o bajó? ¿Qué significa eso para la política en \(s\)?
+		\item Si en lugar de \(-40\) la mejor casilla de \(s'\) valiera \(0\), porque \(s'\) está ya junto a
+		      la posición de arriba, ¿qué pasaría con \(Q(s,+1.2)\)? ¿Qué tiene que ver esto con que el valor
+		      ``se propague'' hacia abajo?
+	\end{enumerate}
+\end{frame}
+
+%---------------------------------------------------------------------
+\begin{frame}{Ejercicio 1: solución}
+	\small
+
+	Paso 1. Lo que acaba de ver: \(r+\gamma\max_{a'}Q(s',a')=-2.0+0.99\times(-40)=-41.6\).
+	El error de predicción: \(-41.6-(-50)=8.4\). El nuevo valor:
+	\[
+	Q(s,+1.2)=-50+0.2\times8.4=-48.32 .
+	\]
+
+	Paso 2. Subió: la experiencia fue mejor de lo que el agente creía. Si \(+1.2\) ya era la mejor acción
+	en \(s\), lo sigue siendo con más razón; si no, se acerca a serlo.
+
+	\vspace{1mm}
+	Paso 3. Ahora lo visto es \(-2.0+0.99\times0=-2.0\), el error es \(48\), y el nuevo valor es
+	\(-50+0.2\times48=-40.4\): un salto grande. Las cajas que llevan a estados buenos heredan su valor. Al
+	principio solo las cajas de arriba saben que son buenas; en cada episodio esa información baja una caja
+	más, hasta llegar a la posición de abajo. Por eso hacen falta miles de episodios.
+\end{frame}
+
+%=====================================================================
+\begin{frame}[fragile]{Explorar o aprovechar}
+	\scriptsize
+
+	Si el agente siempre aplica la acción que hoy cree mejor, nunca prueba las otras, y nunca descubre que
+	eran mejores. La solución más simple es \textbf{\(\varepsilon\)-greedy}: con probabilidad \(\varepsilon\)
+	elige una acción al azar; si no, la mejor que conoce.
+
+	\vspace{1mm}
+	\begin{columns}[T,onlytextwidth]
+	\column{0.48\textwidth}
+	\begin{itemize}
+		\item \(\varepsilon\) empieza en \(1\) (todo al azar) y baja a \(0.05\) en el 70\,\% del entrenamiento;
+		\item la mitad de los episodios empieza colgando y la otra mitad en un estado al azar, para que
+		      visite toda la tabla;
+		\item cada episodio dura \SI{5}{s} (250 decisiones).
+	\end{itemize}
+
+	\incode{[EXPLORE]}{las primeras líneas del ciclo de \texttt{entrenar()}.}
+
+	\column{0.50\textwidth}
+\begin{lstlisting}[style=py,basicstyle=\ttfamily\tiny]
+for ep in range(EPISODIOS):
+    eps = ...                    # baja de 1 a 0.05
+    x = inicio()                 # abajo o al azar
+    for k in range(250):
+        if rng.random() < eps:
+            a = al_azar()        # explorar
+        else:
+            a = argmax(Q[s])     # aprovechar
+        r = reward(x, u[a])
+        x = step(x, u[a])        # el entorno avanza
+        Q[s, a] += ALPHA*(r + GAMMA*max(Q[s2]) - Q[s, a])
+        s = s2
+\end{lstlisting}
+	\end{columns}
+
+	\vspace{1mm}
+	3000 episodios son \SI{15000}{s} de péndulo, más de cuatro horas de experiencia, que en la computadora
+	tardan unos \SI{30}{s}. En un péndulo real habría que dejarlo cuatro horas golpeándose: una razón por la
+	que casi todo el aprendizaje por refuerzo en robótica se hace en simulación.
+\end{frame}
+
+%=====================================================================
+\begin{frame}{Qué pasa: la curva de aprendizaje}
+	\scriptsize
+
+	\begin{columns}[T,onlytextwidth]
+	\column{0.50\textwidth}
+	\centering
+	\includegraphics[width=\linewidth]{fig_rl_curva.pdf}
+
+	\column{0.47\textwidth}
+	Cada 100 episodios probamos la política actual desde abajo, sin explorar, y sumamos la recompensa de
+	\SI{5}{s}.
+	\begin{itemize}
+		\item al principio, \(\approx-1350\): el péndulo cuelga o da vueltas sin control;
+		\item con 300 episodios todavía no sube (escenario \texttt{'pocos\_episodios'});
+		\item desde unos 1100 episodios ya sube y se queda en casi todas las pruebas, y al final el retorno
+		      queda cerca de \(-340\);
+		\item la línea punteada es el bombeo de energía de la Sesión 3 en la misma prueba: \(-224\).
+	\end{itemize}
+
+	\vspace{1mm}
+	La curva no sube parejo: mientras \(\varepsilon\) es grande la tabla cambia mucho y la política del momento
+	puede empeorar de un episodio a otro.
+	\end{columns}
+
+	\incode{[QLEARN]}{corre \texttt{'aprender'}; la curva queda en \texttt{aprender.png}.}
+\end{frame}
+
+%=====================================================================
+\begin{frame}{Qué pasa: subir el péndulo}
+	\scriptsize
+
+	\begin{center}
+	\includegraphics[width=0.85\linewidth]{fig_rl_subida.pdf}
+	\end{center}
+
+	\begin{itemize}
+		\item \textbf{Lo logra.} Desde colgando, la política aprendida llega arriba en \SI{1.40}{s}, contra
+		      \SI{1.44}{s} del bombeo de energía, con el mismo motor de \SI{1.2}{N.m}. Lo hace con un
+		      balanceo extra hacia el otro lado.
+		\item \textbf{Arriba queda temblando.} Se mantiene a menos de \SI{0.12}{rad} (\(7^\circ\)), con
+		      golpes de \(\pm\SI{1.2}{N.m}\): solo tiene tres pares y una caja de \(0.2\) rad de ancho. El
+		      controlador de la Sesión 3 deja el error en cero con un par suave.
+	\end{itemize}
+
+	\incode{[ENERGY]}{corre \texttt{'energia'} para la curva punteada.}
+\end{frame}
+
+%=====================================================================
+\begin{frame}{¿Qué aprendió?}
+	\scriptsize
+
+	\begin{columns}[T,onlytextwidth]
+	\column{0.50\textwidth}
+	\centering
+	\includegraphics[width=\linewidth]{fig_rl_politica.pdf}
+
+	\column{0.47\textwidth}
+	El mapa muestra, para cada caja, el par que elige la política. La línea punteada es la curva
+	\(E=E_{top}\) de la Sesión 3: los estados con justo la energía para llegar arriba.
+
+	\vspace{1mm}
+	\begin{itemize}
+		\item \textbf{Lejos de arriba}, en el 85\,\% de las cajas el par tiene el signo de \(\dot\pend\): azul
+		      (\(+\)) cuando gira hacia un lado, rojo (\(-\)) hacia el otro. Es \emph{empujar con el
+		      movimiento}: el bombeo de energía, descubierto sin ecuaciones.
+		\item \textbf{Cerca de arriba} (centro), el signo depende de hacia dónde se está cayendo: es un
+		      atrapado.
+		\item Hay manchas sueltas: cajas poco visitadas, o donde da casi igual qué par aplicar.
+	\end{itemize}
+
+	\vspace{1mm}
+	Nada de esto le dijimos. Lo encontró porque la recompensa y la física lo hacen conveniente.
+	\end{columns}
+\end{frame}
+
+%=====================================================================
+\begin{frame}{Ejercicio 2: cambia una cosa y predice}
+	\small
+
+	Antes de correr cada escenario, escribe en una oración qué esperas. Luego córrelo.
+
+	\begin{enumerate}
+		\item \texttt{'solo\_arriba'}: la recompensa es \(+1\) solo si el péndulo está arriba y lento, y
+		      \(0\) en todo lo demás. Parece la recompensa más honesta. ¿Aprende?
+		\item \texttt{'tabla\_gruesa'} (11\(\times\)11 cajas) y \texttt{'tabla\_fina'} (51\(\times\)51,
+		      6000 episodios). ¿Qué cambia arriba?
+		\item \texttt{'sin\_epsilon'}: nunca explora (\(\varepsilon=0\)) y siempre empieza abajo. ¿Aprende?
+		      Luego \texttt{'sin\_epsilon\_pesimista'}: lo mismo, pero la tabla empieza en \(-1000\) en lugar
+		      de \(0\).
+	\end{enumerate}
+
+	\vspace{2mm}
+	\textbf{Pista para 3.} Las recompensas son siempre negativas. Si la tabla empieza en \(0\), ¿qué le pasa
+	al valor de una acción cada vez que el agente la prueba?
+\end{frame}
+
+%---------------------------------------------------------------------
+\begin{frame}{Ejercicio 2: solución}
+	\scriptsize
+
+	\begin{center}
+	\begin{tabular}{lccc}
+		\toprule
+		Escenario (semilla 0) & llega arriba & se queda & error arriba \\
+		\midrule
+		\texttt{'aprender'} (31\(\times\)31) & \SI{1.40}{s} & sí & \SI{0.114}{rad} \\
+		\texttt{'solo\_arriba'} & nunca & no & -- \\
+		\texttt{'tabla\_gruesa'} (11\(\times\)11) & \SI{2.04}{s} & no & -- \\
+		\texttt{'tabla\_fina'} (51\(\times\)51) & \SI{1.18}{s} & sí & \SI{0.066}{rad} \\
+		\texttt{'sin\_epsilon'} & \SI{1.26}{s} & sí & \SI{0.109}{rad} \\
+		\texttt{'sin\_epsilon\_pesimista'} & pasa por arriba & no & -- \\
+		\bottomrule
+	\end{tabular}
+	\end{center}
+
+	Paso 1. Con la recompensa rala el agente casi nunca llega arriba por azar, así que casi nunca ve un
+	\(+1\): toda la tabla se queda en \(0\) y no hay nada que propagar. Una buena recompensa da pistas en
+	todo el camino. Diseñarla es el equivalente de elegir \(V\).
+
+	\vspace{1mm}
+	Paso 2. Con cajas grandes no distingue estados que necesitan pares distintos: llega pero no se puede
+	quedar. Con cajas finas el error arriba baja a casi la mitad, a cambio del doble de episodios.
+
+	\vspace{1mm}
+	Paso 3. Sin \(\varepsilon\) sí aprende: con la tabla en \(0\) y recompensas negativas, cada acción que prueba
+	baja de valor, y la siguiente vez prefiere una que no ha probado. Ese \emph{optimismo} explora por él.
+	Con la tabla en \(-1000\) lo ya probado parece mejor que lo desconocido, deja de explorar, y no aprende a
+	quedarse arriba.
+\end{frame}
+
+%=====================================================================
+\begin{frame}{Generalizar: otro péndulo, la misma tabla}
+	\scriptsize
+
+	Entrenamos con \(m=\SI{0.5}{kg}\) y \(u_{\max}=\SI{1.2}{N.m}\). Ahora probamos la misma tabla, sin
+	reentrenar, en otros péndulos. Y hacemos lo mismo con el controlador de la Sesión 3.
+
+	\vspace{1mm}
+	\begin{center}
+	\begin{tabular}{lcc}
+		\toprule
+		Prueba & política aprendida & bombeo de energía (Sesión 3) \\
+		\midrule
+		el de entrenamiento & arriba en \SI{1.40}{s} & arriba en \SI{1.44}{s} \\
+		masa \SI{0.7}{kg} (\texttt{'mas\_pesado'}) & arriba en \SI{2.26}{s} & -- \\
+		motor de \SI{0.6}{N.m} (\texttt{'motor\_debil'}, \texttt{'energia\_debil'}) & \textbf{nunca} & arriba en \SI{2.8}{s} \\
+		\bottomrule
+	\end{tabular}
+	\end{center}
+
+	\vspace{1mm}
+	\begin{itemize}
+		\item Con más masa la política aprendida aguanta: los estados que visita se parecen a los del
+		      entrenamiento.
+		\item Con la mitad de motor falla: necesitaría más balanceos, por estados que casi nunca visitó.
+		      El bombeo de energía no depende de un entrenamiento: su ley vale para cualquier \(u_{\max}\)
+		      que le gane a la fricción, y eso se demostró en la Sesión 3.
+	\end{itemize}
+
+	\begin{miniex}{La lección}
+		Una política aprendida es tan buena como los datos que vio. Si la planta cambia, hay que
+		reentrenar o entrenar desde el principio con variaciones (masas, motores, ruido). Eso último se llama
+		\textbf{aleatorización del dominio}, y es lo que hace funcionar a los robots reales.
+	\end{miniex}
+\end{frame}
+
+%=====================================================================
+\begin{frame}{Control contra aprendizaje}
+	\footnotesize
+
+	\begin{center}
+	\begin{tabular}{p{0.2\textwidth}p{0.34\textwidth}p{0.36\textwidth}}
+		\toprule
+		& Control basado en modelo (Sesiones 2 y 3) & Aprendizaje por refuerzo (hoy) \\
+		\midrule
+		Necesita & las ecuaciones y una \(V\) & un simulador y una recompensa \\
+		Esfuerzo & pensar: deducir la ley & cómputo: miles de ensayos \\
+		Garantía & prueba de Lyapunov, en una región conocida & ninguna; se mide en pruebas \\
+		Precisión aquí & error final cero, par suave & \(\pm\SI{0.12}{rad}\), par a golpes \\
+		Si la planta cambia & la prueba dice hasta dónde aguanta & aguanta lo que se parezca a lo visto \\
+		Problemas grandes & encontrar \(V\) se vuelve muy difícil & escala, con redes neuronales \\
+		\bottomrule
+	\end{tabular}
+	\end{center}
+
+	\vspace{2mm}
+	No compiten: se combinan. Una política aprendida puede dar órdenes de alto nivel a un controlador con
+	garantías; una \(V\) puede servir para diseñar la recompensa, o para revisar que lo aprendido no se salga
+	de una región segura. Hoy, en los robots con patas, la locomoción suele ser aprendida y los lazos de
+	bajo nivel siguen siendo controladores clásicos.
+\end{frame}
+
+%=====================================================================
+\begin{frame}{De la tabla a las redes: lo que sigue en el diplomado}
+	\scriptsize
+
+	\begin{columns}[T,onlytextwidth]
+	\column{0.52\textwidth}
+	La tabla funciona con dos estados y tres acciones. Un robot cuadrúpedo tiene decenas de estados y doce
+	motores con par continuo: una tabla así no cabe en ninguna memoria.
+
+	\vspace{1mm}
+	La idea del \textbf{aprendizaje por refuerzo profundo} es cambiar la tabla por una red neuronal:
+	\begin{itemize}
+		\item \textbf{DQN}: una red aproxima \(Q(s,a)\); la regla es la misma de hoy.
+		\item \textbf{PPO} y otros métodos de política: una red da directamente \(u=\pi_\theta(s)\), y se
+		      ajustan sus pesos \(\theta\) en la dirección que aumenta el retorno.
+	\end{itemize}
+	Todo lo de hoy sigue valiendo: entorno, recompensa, descuento, exploración, y la pregunta de qué tan bien
+	generaliza.
+
+	\column{0.45\textwidth}
+	\begin{miniex}{Un ejemplo hecho por este grupo: HeadPush}
+		Un Unitree Go2 aprende a empujar cajas con la cabeza hasta una meta, como un perro con una pelota.
+		Dos políticas entrenadas con PPO en Isaac Lab, con miles de robots en paralelo y masas, fricción y
+		fallas del sensor aleatorizadas. Se pasan al robot real sin ajustes: 7 de 7 ensayos.
+
+		\vspace{1mm}
+		\texttt{github.com/gfloresc/go2-push}\\
+		\texttt{youtu.be/b5NFDSQmg8I}
+	\end{miniex}
+	\end{columns}
+
+	\vspace{2mm}
+	El diplomado retoma justo aquí: redes neuronales, visión, transformers y aprendizaje por refuerzo
+	profundo, con el cuadrotor como planta común.
+\end{frame}
+
+%=====================================================================
+\begin{frame}[fragile]{Laboratorio 4: corre tu propio escenario}
+	\scriptsize
+
+	Al final de \texttt{ESCENARIOS} en \texttt{rl\_pendulo.py}, agrega una línea por caso, por ejemplo
+
+\begin{lstlisting}[style=py,basicstyle=\ttfamily\scriptsize]
+    'A1_gamma09':  dict(gamma=0.9),
+    'B1_w_u':      dict(w_u=0.5),
+\end{lstlisting}
+
+	\vspace{-1mm}
+	\begin{center}
+	\begin{tabular}{llll}
+		\toprule
+		Clave & Significado & Por omisión & Dónde en las láminas \\
+		\midrule
+		\texttt{episodios} & episodios de entrenamiento & 3000 & curva de aprendizaje \\
+		\texttt{n\_ang}, \texttt{n\_vel} & cajas de ángulo y velocidad & 31, 31 & una tabla para \(Q\) \\
+		\texttt{alpha}, \texttt{gamma} & tasa de aprendizaje, descuento & 0.2, 0.99 & la regla de Q-learning \\
+		\texttt{eps\_inicio}, \texttt{eps\_min} & exploración & 1, 0.05 & explorar o aprovechar \\
+		\texttt{recompensa} & \texttt{'densa'} o \texttt{'rala'} & \texttt{'densa'} & el entorno y la recompensa \\
+		\texttt{w\_vel}, \texttt{w\_u} & pesos de la velocidad y del par & 0.02, 0.01 & la recompensa \\
+		\texttt{m\_prueba}, \texttt{umax\_prueba} & péndulo de la prueba & 0.5, 1.2 & generalizar \\
+		\texttt{semilla} & semilla del azar & 0 & \\
+		\bottomrule
+	\end{tabular}
+	\end{center}
+\end{frame}
+
+%---------------------------------------------------------------------
+\begin{frame}{Laboratorio 4: qué hacer}
+	\scriptsize
+
+	En cada punto, \textbf{predice primero}, luego corre, luego explica la diferencia.
+
+	\begin{enumerate}
+		\item Corre \texttt{'aprender'} con \texttt{semilla} \(=0,1,2,3,4\). Tabla: tiempo en llegar arriba y
+		      error arriba. ¿Qué tanto cambia el resultado solo por el azar? ¿Qué te dice eso de reportar
+		      una sola corrida?
+		\item Cambia \texttt{gamma} a \(0.9\) y a \(0.999\). Con \(\gamma=0.9\), ¿cuántos segundos ``ve hacia
+		      adelante'' el agente? ¿Le alcanza para planear un balanceo?
+		\item Sube \texttt{w\_u} a \(0.5\) (el motor sale caro). ¿Sigue subiendo el péndulo? Relaciónalo con
+		      la potencia \(u\dot\pend\) de la Sesión 3.
+		\item Prueba la política de \texttt{'aprender'} con \texttt{m\_prueba} \(=0.6,\ 0.8,\ 1.0\). ¿Hasta
+		      dónde aguanta? Luego cambia \texttt{M\_ENTRENA} a \(0.8\) en el código, vuelve a entrenar y
+		      compara.
+		\item Pregunta final, sin simular: para el robot de tu interés (un dron, un brazo, un convertidor),
+		      ¿usarías un controlador basado en modelo, una política aprendida o ambos? Justifica en cinco
+		      líneas con la tabla de ``Control contra aprendizaje''.
+	\end{enumerate}
+
+	\vspace{1mm}
+	Cada respuesta es una tabla, un número impreso, una imagen que guarda el programa, o unas oraciones.
+\end{frame}
+
+%=====================================================================
+\begin{frame}{Cierre del diplomado}
+	\scriptsize
+
+	\begin{columns}[T,onlytextwidth]
+		\column{0.48\textwidth}
+		En cuatro sesiones, un mismo péndulo:
+		\begin{enumerate}
+			\item lo \textbf{modelamos} y vimos por qué \(\sin\pend\) rompe las herramientas lineales;
+			\item lo \textbf{controlamos} con el modelo: par calculado, seguimiento de un camino, y el precio
+			      de un modelo equivocado o un motor débil;
+			\item \textbf{demostramos} que funciona con Lyapunov y LaSalle, y diseñamos con energía una subida
+			      con un motor débil;
+			\item dejamos que lo \textbf{aprendiera} solo, y comparamos con números.
+		\end{enumerate}
+
+		\column{0.48\textwidth}
+		Lo que conviene llevarse
+		\begin{itemize}
+			\item todo controlador trabaja sobre un error, y la pregunta es si ese error va a cero;
+			\item una función que solo baja (\(V\)) responde esa pregunta sin simular;
+			\item una recompensa bien diseñada y mucha experiencia pueden encontrar la misma idea sin
+			      ecuaciones, pero sin garantía;
+			\item en los sistemas reales se usan las dos cosas.
+		\end{itemize}
+	\end{columns}
+
+	\vspace{3mm}
+	\begin{alertblock}{Tarea}
+		Puntos 1 a 5 del Laboratorio 4, en un solo PDF con las tablas, imágenes y respuestas breves.
+	\end{alertblock}
+\end{frame}
+
+\end{document}
