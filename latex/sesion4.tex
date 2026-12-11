@@ -6,6 +6,7 @@
 \usetheme[numbering=fraction,progressbar=none,block=fill]{metropolis}
 \usepackage{prediplo}
 \usepackage{booktabs}
+\usepackage{array}
 
 \newcommand{\incode}[2]{%
   \par\smallskip\noindent
@@ -30,7 +31,7 @@
   \item Agente, entorno, recompensa y política
   \item La función \(Q\) y la regla de Q-learning
   \item Lo que aprende el agente, y lo que no
-  \item Control contra aprendizaje, y el paso a las redes neuronales
+  \item Control contra aprendizaje, y el paso a las redes neuronales: un Go2 en MuJoCo
 \end{enumerate}
 
 \begin{block}{Objetivos de aprendizaje}
@@ -517,7 +518,7 @@ for ep in range(EPISODIOS):
 \end{frame}
 
 %=====================================================================
-\begin{frame}{De la tabla a las redes: lo que sigue en el diplomado}
+\begin{frame}{De la tabla a las redes neuronales}
 	\scriptsize
 
 	\begin{columns}[T,onlytextwidth]
@@ -548,8 +549,81 @@ for ep in range(EPISODIOS):
 	\end{columns}
 
 	\vspace{2mm}
-	El diplomado retoma justo aquí: redes neuronales, visión, transformers y aprendizaje por refuerzo
-	profundo, con el cuadrotor como planta común.
+	Las dos láminas que siguen muestran ese salto con un robot de verdad, y cómo correrlo en tu computadora.
+\end{frame}
+
+%=====================================================================
+\begin{frame}{Del péndulo al cuadrúpedo}
+	\scriptsize
+
+	\begin{columns}[T,onlytextwidth]
+	\column{0.50\textwidth}
+	El mismo ciclo de hoy, con otro tamaño:
+
+	\vspace{1mm}
+	\renewcommand{\arraystretch}{1.12}
+	\begin{tabular}{@{}>{\raggedright\arraybackslash}p{0.24\linewidth}>{\raggedright\arraybackslash}p{0.31\linewidth}>{\raggedright\arraybackslash}p{0.38\linewidth}@{}}
+		\toprule
+		                   & \textbf{Péndulo}            & \textbf{Go2} \\
+		\midrule
+		Estado             & \(\theta,\ \dot\theta\): 2  & 47: giro, gravedad, comando, ángulos, velocidades y acción previa \\
+		Acción             & 3 pares fijos               & 12 posiciones articulares, continuas \\
+		Política           & tabla de \(31\times31\times3\) & red neuronal \\
+		Recompensa         & estar arriba, quieto        & seguir la velocidad pedida sin caerse \\
+		Entrenamiento      & 3000 episodios, 30 s, CPU   & PPO, 4096 robots en paralelo, GPU \\
+		\bottomrule
+	\end{tabular}
+
+	\vspace{2mm}
+	Se entrenó en Isaac Lab y aquí corre en \textbf{MuJoCo}, con otro modelo del robot, sin reentrenar:
+	una buena prueba antes del robot real.
+
+	\column{0.47\textwidth}
+	\centering
+	\includegraphics[width=\linewidth]{figures/go2_1.png}\\[1mm]
+	\includegraphics[width=0.49\linewidth]{figures/go2_2.png}\hfill
+	\includegraphics[width=0.49\linewidth]{figures/go2_3.png}\\[0.5mm]
+	\srcnote{Locomoción de HeadPush en MuJoCo (animación en el README).}
+	\end{columns}
+\end{frame}
+
+%---------------------------------------------------------------------
+\begin{frame}[fragile]{Pruébalo: MuJoCo en tu computadora}
+	\scriptsize
+
+	\begin{columns}[T,onlytextwidth]
+	\column{0.57\textwidth}
+	\textbf{1. Instala} (una sola vez), en la carpeta \texttt{codigo/}:
+\begin{lstlisting}[style=py,basicstyle=\ttfamily\tiny,language=bash]
+pip install mujoco onnxruntime numpy pillow
+git clone --depth 1 https://github.com/gfloresc/go2-push
+git clone --depth 1 https://github.com/unitreerobotics/unitree_mujoco
+\end{lstlisting}
+
+	\textbf{2. Corre} el Go2 con el visor de MuJoCo:
+\begin{lstlisting}[style=py,basicstyle=\ttfamily\tiny,language=bash]
+python go2_mujoco.py        # Windows y Linux
+mjpython go2_mujoco.py      # Mac (mjpython viene con mujoco)
+python go2_mujoco.py --gif go2.gif   # sin visor: guarda una animacion
+\end{lstlisting}
+
+	\textbf{3. Cambia} \texttt{GUION} al inicio del archivo: cada renglón es (duración, \(v_x\), \(v_y\),
+	\(\omega_z\)). Pide velocidades fuera de lo entrenado y mira qué pasa.
+
+	\column{0.40\textwidth}
+	\begin{miniex}{Qué hay que notar}
+		\scriptsize El archivo no tiene modelo del robot ni ecuaciones de la marcha: arma las 47 observaciones, le pregunta
+		a la red y manda las 12 posiciones a un PD por motor, como el péndulo de hoy con su tabla.
+	\end{miniex}
+
+	\vspace{2mm}
+	\textbf{¿Entrenar el tuyo?} Requiere GPU. El cuaderno de locomoción de MuJoCo Playground entrena un
+	Unitree Go1 en Google Colab (Entorno de ejecución \(\to\) Cambiar tipo \(\to\) GPU):
+
+	\vspace{1mm}
+	\texttt{\tiny github.com/google-deepmind/mujoco\_playground}\\
+	\texttt{\tiny\quad rss2025/learning/notebooks/locomotion.ipynb}
+	\end{columns}
 \end{frame}
 
 %=====================================================================
