@@ -72,7 +72,7 @@ cd codigo
 python seguimiento_pendulo.py
 ```
 
-Cada archivo de las sesiones 2 a 4 tiene un diccionario `ESCENARIOS` y una variable `ESCENARIO` al inicio: cambia la clave para correr otro caso de las láminas. Las marcas entre corchetes en los comentarios (por ejemplo `[QLEARN]` o `[ENERGY]`) son las que citan las láminas. También corren en Google Colab copiando el archivo en una celda.
+Cada archivo de las sesiones 2 a 4 tiene un diccionario `ESCENARIOS` y una variable `ESCENARIO` al inicio: cambia la clave para correr otro caso de las láminas. Las marcas entre corchetes en los comentarios (por ejemplo `[QLEARNING]` o `[ENERGIA]`) son las que citan las láminas. También corren en Google Colab copiando el archivo en una celda.
 
 El laboratorio de la sesión 4 entrena 3000 episodios en unos 30 s en una laptop; guarda la tabla Q en `Q_<escenario>.npy` y una figura de resumen.
 
